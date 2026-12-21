@@ -149,13 +149,16 @@ describe("PATCH /api/admin/cobranza/acuerdos/[id] — editar plan", () => {
   });
 
   it("cambia el total, actualiza cuotas existentes, agrega nuevas y elimina las que no tienen pagos", async () => {
+    // Vencimiento relativo a hoy (30 días adelante): una fecha fija termina
+    // quedando en el pasado y la cuota pasa a "vencida" en vez de "pendiente".
+    const vencimiento = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const res = await PATCH(
       makePatch({
         totalAcordado: 26000,
         descripcion: "Plan renegociado",
         cuotas: [
           { id: "q1", descripcion: "Anticipo", importe: 7410, vencimiento: null },
-          { id: "q2", descripcion: "Cuota 1/2", importe: 9000, vencimiento: "2026-12-01" },
+          { id: "q2", descripcion: "Cuota 1/2", importe: 9000, vencimiento },
           // q3 no viene → se elimina (no tiene pagos)
           { descripcion: "Saldo", importe: 9590, vencimiento: null },
         ],
@@ -177,7 +180,7 @@ describe("PATCH /api/admin/cobranza/acuerdos/[id] — editar plan", () => {
     });
     expect(mockTxUpdateCuota).toHaveBeenCalledWith({
       where: { id: "q2" },
-      data: { descripcion: "Cuota 1/2", importe: 9000, vencimiento: new Date("2026-12-01"), estado: "pendiente" },
+      data: { descripcion: "Cuota 1/2", importe: 9000, vencimiento: new Date(vencimiento), estado: "pendiente" },
     });
     expect(mockTxCreateCuota).toHaveBeenCalledWith({
       data: { acuerdoId: "a1", descripcion: "Saldo", importe: 9590, vencimiento: null, estado: "pendiente" },
