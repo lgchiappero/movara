@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/admin/Toast";
+import { etiquetaEnvioOpcion } from "@/lib/envios/codigo-envio";
+import { formatearUsd } from "@/lib/envios/costos-envio";
 import {
   estadoFabricacionOptions,
   estadoFabricacionLabels,
@@ -30,6 +32,9 @@ const PROVINCIAS = [
 type Cliente = { id: string; nombre: string };
 type Envio = {
   id: string;
+  codigo?: string | null;
+  /** Costo logístico por unidad del envío (USD), de referencia. */
+  costoLogisticoPorUnidad?: number | null;
   numeroPI: string | null;
   numeroContenedor: string | null;
   fechaArriboEstimado: string | null;
@@ -38,6 +43,8 @@ type Envio = {
 type Unidad = {
   clienteId: string;
   envioId: string | null;
+  numeroFabrica: string | null;
+  color: string | null;
   modelo: string | null;
   configuracion: Record<string, unknown> | null;
   precioCliente: number | null;
@@ -113,6 +120,8 @@ export default function UnidadDetailForm({
   const [form, setForm] = useState({
     clienteId: initial.clienteId,
     envioId: initial.envioId ?? "",
+    numeroFabrica: initial.numeroFabrica ?? "",
+    color: initial.color ?? "",
     modelo: initial.modelo ?? "",
     configuracionTexto: initial.configuracion ? JSON.stringify(initial.configuracion, null, 2) : "",
     precioCliente: initial.precioCliente?.toString() ?? "",
@@ -161,6 +170,8 @@ export default function UnidadDetailForm({
         body: JSON.stringify({
           clienteId: form.clienteId,
           envioId: form.envioId || null,
+          numeroFabrica: form.numeroFabrica.trim() || null,
+          color: form.color.trim() || null,
           modelo: form.modelo || null,
           configuracion,
           precioCliente: toNumberOrNull(form.precioCliente),
@@ -235,14 +246,14 @@ export default function UnidadDetailForm({
               <option value="">Sin asignar</option>
               {envios.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.numeroPI ?? `Envío ${e.id.slice(-6)}`}
+                  {etiquetaEnvioOpcion(e)}
                 </option>
               ))}
             </select>
           </label>
         </div>
         {envioSeleccionado && (
-          <div className="bg-[#F4F4F4] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+          <div className="bg-[#F4F4F4] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
             <div>
               <p className="text-xs text-stone-500">N° PI</p>
               <p className="font-medium text-[#2F2F2F]">{envioSeleccionado.numeroPI || "—"}</p>
@@ -259,6 +270,14 @@ export default function UnidadDetailForm({
                   : "—"}
               </p>
             </div>
+            <div>
+              <p className="text-xs text-stone-500">Costo logístico por unidad</p>
+              <p className="font-medium text-[#2F2F2F]">
+                {typeof envioSeleccionado.costoLogisticoPorUnidad === "number"
+                  ? formatearUsd(envioSeleccionado.costoLogisticoPorUnidad)
+                  : "—"}
+              </p>
+            </div>
           </div>
         )}
       </div>
@@ -266,6 +285,19 @@ export default function UnidadDetailForm({
       <div className="bg-white rounded-2xl border border-[#E5E5E5] p-5 space-y-4">
         <h2 className="text-sm font-bold uppercase tracking-widest text-sage-600">Configuración del producto</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label className="block space-y-1.5">
+            <span className={labelClass}>Nº de fábrica</span>
+            <input
+              className={inputClass}
+              placeholder="Ej. 2056"
+              value={form.numeroFabrica}
+              onChange={(e) => set("numeroFabrica", e.target.value)}
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className={labelClass}>Color</span>
+            <input className={inputClass} value={form.color} onChange={(e) => set("color", e.target.value)} />
+          </label>
           <label className="block space-y-1.5">
             <span className={labelClass}>Modelo</span>
             <select className={inputClass} value={form.modelo} onChange={(e) => set("modelo", e.target.value)}>

@@ -3,12 +3,18 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/admin/Toast";
+import { ESTADOS_ENVIO, estadoEnvioLabels, type EstadoEnvio } from "@/lib/envios/constantes";
+import { costoLogisticoPorUnidad, costoLogisticoTotal, formatearUsd } from "@/lib/envios/costos-envio";
 
 const inputClass =
   "w-full rounded-lg border border-[#E5E5E5] px-3 py-2.5 text-sm text-[#2F2F2F] bg-white focus:outline-none focus:ring-2 focus:ring-sage-500";
 const labelClass = "text-sm font-medium text-[#2F2F2F]";
 
 type Envio = {
+  estado: string;
+  proveedor: string | null;
+  tipoContenedor: string | null;
+  puertoOrigen: string | null;
   numeroPI: string | null;
   numeroBL: string | null;
   numeroContenedor: string | null;
@@ -31,9 +37,22 @@ function toNumberOrNull(value: string): number | null {
   return value.trim() === "" ? null : Number(value);
 }
 
-export default function EnvioDetailForm({ id, initial }: { id: string; initial: Envio }) {
+export default function EnvioDetailForm({
+  id,
+  initial,
+  cantidadUnidades,
+}: {
+  id: string;
+  initial: Envio;
+  /** Unidades del envío: para el costo logístico por unidad. */
+  cantidadUnidades: number;
+}) {
   const router = useRouter();
   const [form, setForm] = useState({
+    estado: (ESTADOS_ENVIO as readonly string[]).includes(initial.estado) ? (initial.estado as EstadoEnvio) : "en_preparacion",
+    proveedor: initial.proveedor ?? "",
+    tipoContenedor: initial.tipoContenedor ?? "",
+    puertoOrigen: initial.puertoOrigen ?? "",
     numeroPI: initial.numeroPI ?? "",
     numeroBL: initial.numeroBL ?? "",
     numeroContenedor: initial.numeroContenedor ?? "",
@@ -63,6 +82,10 @@ export default function EnvioDetailForm({ id, initial }: { id: string; initial: 
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          estado: form.estado,
+          proveedor: form.proveedor.trim() || null,
+          tipoContenedor: form.tipoContenedor.trim() || null,
+          puertoOrigen: form.puertoOrigen.trim() || null,
           numeroPI: form.numeroPI.trim() || null,
           numeroBL: form.numeroBL.trim() || null,
           numeroContenedor: form.numeroContenedor.trim() || null,
@@ -101,12 +124,42 @@ export default function EnvioDetailForm({ id, initial }: { id: string; initial: 
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <label className="block space-y-1.5">
-          <span className={labelClass}>N° PI</span>
+          <span className={labelClass}>Estado</span>
+          <select className={inputClass} value={form.estado} onChange={(e) => set("estado", e.target.value as EstadoEnvio)}>
+            {ESTADOS_ENVIO.map((e) => (
+              <option key={e} value={e}>
+                {estadoEnvioLabels[e]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Proveedor</span>
+          <input className={inputClass} value={form.proveedor} onChange={(e) => set("proveedor", e.target.value)} />
+        </label>
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Puerto de origen</span>
+          <input className={inputClass} value={form.puertoOrigen} onChange={(e) => set("puertoOrigen", e.target.value)} />
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <label className="block space-y-1.5">
+          <span className={labelClass}>N° PI proveedor</span>
           <input className={inputClass} value={form.numeroPI} onChange={(e) => set("numeroPI", e.target.value)} />
         </label>
         <label className="block space-y-1.5">
           <span className={labelClass}>N° BL</span>
           <input className={inputClass} value={form.numeroBL} onChange={(e) => set("numeroBL", e.target.value)} />
+        </label>
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Tipo de contenedor</span>
+          <input
+            className={inputClass}
+            placeholder="40HQ"
+            value={form.tipoContenedor}
+            onChange={(e) => set("tipoContenedor", e.target.value)}
+          />
         </label>
         <label className="block space-y-1.5">
           <span className={labelClass}>N° Contenedor</span>
@@ -129,7 +182,7 @@ export default function EnvioDetailForm({ id, initial }: { id: string; initial: 
           />
         </label>
         <label className="block space-y-1.5">
-          <span className={labelClass}>Arribo estimado</span>
+          <span className={labelClass}>ETA puerto</span>
           <input
             type="date"
             className={inputClass}
@@ -187,7 +240,7 @@ export default function EnvioDetailForm({ id, initial }: { id: string; initial: 
             />
           </label>
           <label className="block space-y-1.5">
-            <span className={labelClass}>Aduana (USD)</span>
+            <span className={labelClass}>Despacho / aduana (USD)</span>
             <input
               type="number"
               step="0.01"
@@ -197,7 +250,7 @@ export default function EnvioDetailForm({ id, initial }: { id: string; initial: 
             />
           </label>
           <label className="block space-y-1.5">
-            <span className={labelClass}>Otros costos internacionales (USD)</span>
+            <span className={labelClass}>Otros costos (USD)</span>
             <input
               type="number"
               step="0.01"
@@ -207,6 +260,15 @@ export default function EnvioDetailForm({ id, initial }: { id: string; initial: 
             />
           </label>
         </div>
+        <CostoPorUnidad
+          costos={{
+            costoFlete: toNumberOrNull(form.costoFlete),
+            costoSeguro: toNumberOrNull(form.costoSeguro),
+            costoAduana: toNumberOrNull(form.costoAduana),
+            costoOtrosInternacional: toNumberOrNull(form.costoOtrosInternacional),
+          }}
+          cantidadUnidades={cantidadUnidades}
+        />
       </div>
 
       <label className="block space-y-1.5">
@@ -224,6 +286,31 @@ export default function EnvioDetailForm({ id, initial }: { id: string; initial: 
       >
         {saving ? "Guardando..." : "Guardar cambios"}
       </button>
+    </div>
+  );
+}
+
+/** Costo logístico por unidad (referencia): flete + seguro + despacho +
+ * otros, dividido por las unidades del envío. Se recalcula al escribir. */
+function CostoPorUnidad({ costos, cantidadUnidades }: { costos: Parameters<typeof costoLogisticoTotal>[0]; cantidadUnidades: number }) {
+  const total = costoLogisticoTotal(costos);
+  const porUnidad = costoLogisticoPorUnidad(costos, cantidadUnidades);
+  return (
+    <div aria-label="Costo logístico por unidad" className="rounded-xl bg-white/70 px-4 py-3 text-sm text-[#2F2F2F]">
+      <span className="font-bold">Costo logístico por unidad: </span>
+      {porUnidad !== null ? (
+        <>
+          {formatearUsd(porUnidad)}
+          <span className="text-stone-500">
+            {" "}
+            ({formatearUsd(total!)} ÷ {cantidadUnidades} {cantidadUnidades === 1 ? "unidad" : "unidades"}; sin la PI)
+          </span>
+        </>
+      ) : (
+        <span className="text-stone-500">
+          {cantidadUnidades === 0 ? "sin unidades asignadas todavía" : "se calcula cuando cargues flete, seguro, despacho u otros costos"}
+        </span>
+      )}
     </div>
   );
 }

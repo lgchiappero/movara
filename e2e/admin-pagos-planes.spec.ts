@@ -34,6 +34,10 @@ test.describe("Pagos — por unidad y logística internacional", () => {
     const envioRes = await page.request.post("/api/admin/envios");
     envioId = (await envioRes.json()).id;
     const vacio = {
+      estado: "en_preparacion",
+      proveedor: null,
+      tipoContenedor: null,
+      puertoOrigen: null,
       numeroPI: pi,
       numeroBL: null,
       numeroContenedor: "MSCU0000001",

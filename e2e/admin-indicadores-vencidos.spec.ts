@@ -44,6 +44,10 @@ test.describe("Pagos vencidos — el número coincide con la lista", () => {
     const sufijo = Date.now();
     envioId = (await (await page.request.post("/api/admin/envios")).json()).id;
     const vacio = {
+      estado: "en_preparacion",
+      proveedor: null,
+      tipoContenedor: null,
+      puertoOrigen: null,
       numeroPI: `PI-E2E-VENC-${sufijo}`,
       numeroBL: null,
       numeroContenedor: null,

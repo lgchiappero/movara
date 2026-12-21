@@ -29,6 +29,8 @@ export const unidadEditSchema = z.object({
   clienteId: z.string().min(1, "Elegí un cliente"),
   envioId: stringOrNull,
 
+  numeroFabrica: stringOrNull,
+  color: stringOrNull,
   modelo: stringOrNull,
   configuracion: z.record(z.string(), z.unknown()).nullable(),
   precioCliente: numberOrNull,

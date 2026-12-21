@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getSignedUrl, BUCKET_MOVARA } from "@/lib/admin/storage";
 import { SECCIONES_UNIDAD, SECCIONES_ENVIO } from "@/lib/envios/constantes";
+import { nombreEnvio } from "@/lib/envios/codigo-envio";
+import { costoLogisticoPorUnidad } from "@/lib/envios/costos-envio";
 import UnidadDetailForm from "@/components/admin/UnidadDetailForm";
 import DocumentosPorSeccion, { type DocumentoSeccionConUrl } from "@/components/admin/DocumentosPorSeccion";
 import PlanesUnidadSection from "@/components/admin/planes/PlanesUnidadSection";
@@ -33,6 +35,7 @@ export default async function UnidadDetailPage({
       envio: {
         select: {
           id: true,
+          codigo: true,
           numeroPI: true,
           numeroContenedor: true,
           fechaEmbarque: true,
@@ -69,7 +72,18 @@ export default async function UnidadDetailPage({
     db.cliente.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     db.envio.findMany({
       orderBy: { createdAt: "desc" },
-      select: { id: true, numeroPI: true, numeroContenedor: true, fechaArriboEstimado: true },
+      select: {
+        id: true,
+        codigo: true,
+        numeroPI: true,
+        numeroContenedor: true,
+        fechaArriboEstimado: true,
+        costoFlete: true,
+        costoSeguro: true,
+        costoAduana: true,
+        costoOtrosInternacional: true,
+        _count: { select: { unidades: true } },
+      },
     }),
     Promise.all(
       unidad.documentos.map(async (d): Promise<DocumentoSeccionConUrl> => ({
@@ -182,6 +196,8 @@ export default async function UnidadDetailPage({
         clientes={clientes}
         envios={envios.map((e) => ({
           id: e.id,
+          codigo: e.codigo,
+          costoLogisticoPorUnidad: costoLogisticoPorUnidad(e, e._count.unidades),
           numeroPI: e.numeroPI,
           numeroContenedor: e.numeroContenedor,
           fechaArriboEstimado: e.fechaArriboEstimado?.toISOString() ?? null,
@@ -189,6 +205,8 @@ export default async function UnidadDetailPage({
         initial={{
           clienteId: unidad.clienteId,
           envioId: unidad.envioId,
+          numeroFabrica: unidad.numeroFabrica,
+          color: unidad.color,
           modelo: unidad.modelo,
           configuracion: unidad.configuracion as Record<string, unknown> | null,
           precioCliente: unidad.precioCliente,
@@ -233,7 +251,7 @@ export default async function UnidadDetailPage({
               href={`/admin/envios/${unidad.envio.id}`}
               className="text-xs text-sage-600 hover:text-sage-700 font-medium"
             >
-              Ir al envío {unidad.envio.numeroPI ?? ""} →
+              Ir al envío {nombreEnvio(unidad.envio)} →
             </Link>
           )}
         </div>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-type UnidadDisponible = { id: string; numeroUnidad: string | null; clienteNombre: string };
+type UnidadDisponible = { id: string; numeroUnidad: string | null; numeroFabrica?: string | null; clienteNombre: string };
 
 export default function AgregarUnidadSelector({
   envioId,
@@ -51,7 +51,7 @@ export default function AgregarUnidadSelector({
         <option value="">Elegí una unidad sin envío asignado</option>
         {unidadesDisponibles.map((u) => (
           <option key={u.id} value={u.id}>
-            {u.numeroUnidad ?? "Sin número"} · {u.clienteNombre}
+            {u.numeroUnidad ?? "Sin número"}{u.numeroFabrica ? ` · fábrica ${u.numeroFabrica}` : ""} · {u.clienteNombre}
           </option>
         ))}
       </select>

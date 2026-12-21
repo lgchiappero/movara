@@ -4,6 +4,7 @@ import { estadoFabricacionOptions, estadoFabricacionLabels, type EstadoFabricaci
 import NuevaUnidadForm from "@/components/admin/NuevaUnidadForm";
 import PaginacionLinks from "@/components/admin/PaginacionLinks";
 import { proximoPasoCorto } from "@/lib/envios/timeline";
+import { etiquetaEnvioOpcion, nombreEnvio } from "@/lib/envios/codigo-envio";
 import { resumenCobranzaPorUnidad, RESUMEN_COBRANZA_VACIO } from "@/lib/cobranza/resumen-unidad";
 import { INDICADORES_UNIDAD, esIndicadorUnidad, whereIndicadorUnidad, type IndicadorUnidad } from "@/lib/indicadores/unidades";
 import { formatearSoloFecha } from "@/lib/fecha-ar";
@@ -66,14 +67,14 @@ export default async function AdminUnidadesPage({
       orderBy: { createdAt: "desc" },
       include: {
         cliente: { select: { nombre: true } },
-        envio: { select: { numeroPI: true, fechaEmbarque: true } },
+        envio: { select: { id: true, codigo: true, numeroPI: true, fechaEmbarque: true } },
       },
       take: PAGE_SIZE,
       skip: (page - 1) * PAGE_SIZE,
     }),
     db.unidad.count({ where }),
     db.cliente.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
-    db.envio.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, numeroPI: true } }),
+    db.envio.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, codigo: true, numeroPI: true } }),
     db.unidad.findMany({
       where: { provinciaDestino: { not: null } },
       distinct: ["provinciaDestino"],
@@ -128,7 +129,7 @@ export default async function AdminUnidadesPage({
         </div>
         <NuevaUnidadForm
           clientes={clientes}
-          envios={envios.map((e) => ({ id: e.id, numeroPI: e.numeroPI }))}
+          envios={envios.map((e) => ({ id: e.id, codigo: e.codigo, numeroPI: e.numeroPI }))}
         />
       </div>
 
@@ -177,7 +178,7 @@ export default async function AdminUnidadesPage({
             <option value="">Todos</option>
             {envios.map((e) => (
               <option key={e.id} value={e.id}>
-                {e.numeroPI ?? `Envío ${e.id.slice(-6)}`}
+                {etiquetaEnvioOpcion(e)}
               </option>
             ))}
           </select>
@@ -245,7 +246,15 @@ export default async function AdminUnidadesPage({
                   <td className="px-4 py-3 font-medium text-[#2F2F2F]">{u.numeroUnidad ?? "—"}</td>
                   <td className="px-4 py-3 text-stone-600">{u.cliente.nombre}</td>
                   <td className="px-4 py-3 text-stone-600">{u.modelo ?? "—"}</td>
-                  <td className="px-4 py-3 text-stone-600">{u.envio?.numeroPI ?? "—"}</td>
+                  <td className="px-4 py-3 text-stone-600 whitespace-nowrap">
+                    {u.envio ? (
+                      <Link href={`/admin/envios/${u.envio.id}`} className="text-sage-600 hover:text-sage-700 font-medium hover:underline">
+                        {nombreEnvio(u.envio)}
+                      </Link>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <span className="px-2 py-1 rounded-full text-xs font-bold bg-stone-100 text-stone-600">
                       {estadoFabricacionLabels[u.estadoFabricacion as EstadoFabricacion] ?? u.estadoFabricacion}

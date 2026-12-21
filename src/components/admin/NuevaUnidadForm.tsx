@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MODELOS_UNIDAD } from "@/lib/envios/constantes";
+import { etiquetaEnvioOpcion } from "@/lib/envios/codigo-envio";
 
 const inputClass =
   "w-full rounded-lg border border-[#E5E5E5] px-3 py-2 text-sm text-[#1a1a1a] bg-white focus:outline-none focus:ring-2 focus:ring-[#D4B36A]";
 
 type Cliente = { id: string; nombre: string };
-type Envio = { id: string; numeroPI: string | null };
+type Envio = { id: string; codigo?: string | null; numeroPI: string | null };
 
 export default function NuevaUnidadForm({ clientes, envios }: { clientes: Cliente[]; envios: Envio[] }) {
   const router = useRouter();
@@ -103,7 +104,7 @@ export default function NuevaUnidadForm({ clientes, envios }: { clientes: Client
             <option value="">Sin asignar</option>
             {envios.map((e) => (
               <option key={e.id} value={e.id}>
-                {e.numeroPI ?? `Envío ${e.id.slice(-6)}`}
+                {etiquetaEnvioOpcion(e)}
               </option>
             ))}
           </select>

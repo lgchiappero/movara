@@ -385,9 +385,15 @@ model Envio {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  codigo           String? @unique // "ENV-001", "ENV-002"… correlativo
+  // en_preparacion | embarcado | en_transito | en_aduana | recibido
+  estado           String  @default("en_preparacion")
+  proveedor        String? // "Heshi"
   numeroPI         String? // Proforma Invoice del proveedor
   numeroBL         String? // Bill of Lading
+  tipoContenedor   String? // "40HQ", "20GP"…
   numeroContenedor String?
+  puertoOrigen     String? // "Tianjin"
 
   fechaEmbarque       DateTime?
   fechaArriboEstimado DateTime?
@@ -396,7 +402,7 @@ model Envio {
   costoPI                 Float? // costo total de la PI en USD
   costoFlete              Float? // flete internacional
   costoSeguro             Float? // seguro de carga
-  costoAduana             Float? // gastos aduaneros
+  costoAduana             Float? // despacho / gastos aduaneros
   costoOtrosInternacional Float? // otros costos internacionales
 
   notas String?
@@ -421,6 +427,8 @@ model Unidad {
   envio     Envio?  @relation(fields: [envioId], references: [id])
 
   // ─── Configuración del producto ────────────────────────────
+  numeroFabrica String? // número que le asigna la fábrica (ej. "2056")
+  color         String?
   modelo        String? // "Flex 18" | "Flex 38" | "Flex 77"
   configuracion Json? // configuración completa de la unidad
   precioCliente Float? // precio acordado con el cliente en USD

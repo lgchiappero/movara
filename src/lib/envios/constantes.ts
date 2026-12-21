@@ -122,3 +122,29 @@ export const SECCIONES_ENVIO: SeccionInfo[] = [
   },
 ];
 export const seccionEnvioKeys = SECCIONES_ENVIO.map((s) => s.key) as [string, ...string[]];
+
+// Estado del envío (del contenedor), independiente del estado de fabricación
+// de cada unidad.
+export const ESTADOS_ENVIO = ["en_preparacion", "embarcado", "en_transito", "en_aduana", "recibido"] as const;
+export type EstadoEnvio = (typeof ESTADOS_ENVIO)[number];
+
+export const estadoEnvioLabels: Record<EstadoEnvio, string> = {
+  en_preparacion: "En preparación",
+  embarcado: "Embarcado",
+  en_transito: "En tránsito",
+  en_aduana: "En aduana",
+  recibido: "Recibido",
+};
+
+export const estadoEnvioColors: Record<EstadoEnvio, string> = {
+  en_preparacion: "bg-stone-100 text-stone-600",
+  embarcado: "bg-orange-100 text-orange-700",
+  en_transito: "bg-yellow-100 text-yellow-700",
+  en_aduana: "bg-red-100 text-red-700",
+  recibido: "bg-green-100 text-green-700",
+};
+
+/** Etiqueta del estado de un envío; si es un valor desconocido, el valor tal cual. */
+export function etiquetaEstadoEnvio(estado: string): string {
+  return estadoEnvioLabels[estado as EstadoEnvio] ?? estado;
+}

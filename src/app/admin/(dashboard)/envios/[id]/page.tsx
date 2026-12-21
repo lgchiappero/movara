@@ -11,6 +11,8 @@ import EliminarEnvioButton from "@/components/admin/EliminarEnvioButton";
 import CostosLogisticaSection from "@/components/admin/logistica/CostosLogisticaSection";
 import { COSTO_INCLUDE, serializeCosto } from "@/lib/cobranza/logistica";
 import { getAdminUser } from "@/lib/admin/current-user";
+import { nombreEnvio } from "@/lib/envios/codigo-envio";
+import { estadoEnvioColors, etiquetaEstadoEnvio, type EstadoEnvio } from "@/lib/envios/constantes";
 import { isAdmin } from "@/lib/admin/roles";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +34,7 @@ export default async function EnvioDetailPage({
     }),
     db.unidad.findMany({
       where: { envioId: null },
-      select: { id: true, numeroUnidad: true, cliente: { select: { nombre: true } } },
+      select: { id: true, numeroUnidad: true, numeroFabrica: true, cliente: { select: { nombre: true } } },
       orderBy: { createdAt: "desc" },
     }),
   ]);
@@ -72,8 +74,15 @@ export default async function EnvioDetailPage({
             Panel MOVARA
           </p>
           <h1 className="text-2xl font-bold text-[#2F2F2F]">
-            {envio.numeroPI ? `Envío ${envio.numeroPI}` : "Envío sin PI cargado"}
+            {envio.codigo || envio.numeroPI ? `Envío ${nombreEnvio(envio)}` : nombreEnvio(envio)}
           </h1>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-stone-500">
+            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${estadoEnvioColors[envio.estado as EstadoEnvio] ?? "bg-stone-100 text-stone-600"}`}>
+              {etiquetaEstadoEnvio(envio.estado)}
+            </span>
+            {envio.numeroPI && <span>PI {envio.numeroPI}</span>}
+            {envio.proveedor && <span>· {envio.proveedor}</span>}
+          </p>
         </div>
         {session && isAdmin(session.rol) && (
           <EliminarEnvioButton id={id} cantidadUnidades={envio.unidades.length} />
@@ -82,7 +91,12 @@ export default async function EnvioDetailPage({
 
       <EnvioDetailForm
         id={id}
+        cantidadUnidades={envio.unidades.length}
         initial={{
+          estado: envio.estado,
+          proveedor: envio.proveedor,
+          tipoContenedor: envio.tipoContenedor,
+          puertoOrigen: envio.puertoOrigen,
           numeroPI: envio.numeroPI,
           numeroBL: envio.numeroBL,
           numeroContenedor: envio.numeroContenedor,
@@ -108,6 +122,7 @@ export default async function EnvioDetailPage({
           unidadesDisponibles={unidadesDisponibles.map((u) => ({
             id: u.id,
             numeroUnidad: u.numeroUnidad,
+            numeroFabrica: u.numeroFabrica,
             clienteNombre: u.cliente.nombre,
           }))}
         />
@@ -122,6 +137,8 @@ export default async function EnvioDetailPage({
                 unidad={{
                   id: u.id,
                   numeroUnidad: u.numeroUnidad,
+                  numeroFabrica: u.numeroFabrica,
+                  color: u.color,
                   clienteNombre: u.cliente.nombre,
                   modelo: u.modelo,
                   estadoFabricacion: u.estadoFabricacion,

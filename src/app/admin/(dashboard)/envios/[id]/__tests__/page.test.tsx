@@ -22,14 +22,24 @@ vi.mock("next/link", () => ({
   ),
 }));
 vi.mock("@/lib/admin/storage", () => ({ getSignedUrl: mockGetSignedUrl, BUCKET_MOVARA: "documentos-movara" }));
-vi.mock("@/components/admin/EnvioDetailForm", () => ({ default: () => <div>EnvioDetailForm</div> }));
+vi.mock("@/components/admin/EnvioDetailForm", () => ({
+  default: ({ cantidadUnidades, initial }: { cantidadUnidades: number; initial: { estado: string; proveedor: string | null } }) => (
+    <div>
+      EnvioDetailForm unidades={cantidadUnidades} estado={initial.estado} proveedor={initial.proveedor ?? "—"}
+    </div>
+  ),
+}));
 vi.mock("@/components/admin/AgregarUnidadSelector", () => ({
   default: ({ unidadesDisponibles }: { unidadesDisponibles: unknown[] }) => (
     <div>Disponibles: {unidadesDisponibles.length}</div>
   ),
 }));
 vi.mock("@/components/admin/UnidadEnvioRow", () => ({
-  default: ({ unidad }: { unidad: { numeroUnidad: string | null } }) => <div>Fila: {unidad.numeroUnidad}</div>,
+  default: ({ unidad }: { unidad: { numeroUnidad: string | null; numeroFabrica: string | null; color: string | null } }) => (
+    <div>
+      Fila: {unidad.numeroUnidad} · fábrica {unidad.numeroFabrica ?? "—"} · color {unidad.color ?? "—"}
+    </div>
+  ),
 }));
 vi.mock("@/components/admin/DocumentosPorSeccion", () => ({
   default: ({ documentos, puedeEliminar }: { documentos: unknown[]; puedeEliminar?: boolean }) => (
@@ -66,6 +76,11 @@ import EnvioDetailPage from "../page";
 
 const ENVIO_BASE = {
   id: "e1",
+  codigo: null as string | null,
+  estado: "en_preparacion",
+  proveedor: null as string | null,
+  tipoContenedor: null,
+  puertoOrigen: null,
   numeroPI: "PI-001",
   numeroContenedor: "MSCU1234567",
   unidades: [],
@@ -86,16 +101,38 @@ describe("EnvioDetailPage", () => {
     );
   });
 
-  it("título alternativo cuando no hay PI cargado", async () => {
+  it("título alternativo cuando no hay código ni PI", async () => {
     mockFindUnique.mockResolvedValueOnce({ ...ENVIO_BASE, numeroPI: null });
     render(await EnvioDetailPage({ params: Promise.resolve({ id: "e1" }) }));
-    expect(screen.getByText("Envío sin PI cargado")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Envío sin código");
   });
 
-  it("título con el número de PI cuando está cargado", async () => {
+  it("título con la PI si todavía no tiene código", async () => {
     mockFindUnique.mockResolvedValueOnce(ENVIO_BASE);
     render(await EnvioDetailPage({ params: Promise.resolve({ id: "e1" }) }));
-    expect(screen.getByText("Envío PI-001")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Envío PI PI-001");
+  });
+
+  it("título con el código, estado, PI y proveedor; el formulario recibe la cantidad de unidades", async () => {
+    mockFindUnique.mockResolvedValueOnce({
+      ...ENVIO_BASE,
+      codigo: "ENV-002",
+      numeroPI: "26103001",
+      proveedor: "Heshi",
+      unidades: [
+        { id: "u1", numeroUnidad: "MOV-UNIDAD-2026-010", numeroFabrica: "2056", color: "Grafito", modelo: "Flex 38", estadoFabricacion: "pendiente", cliente: { nombre: "Stock" } },
+        { id: "u2", numeroUnidad: "MOV-UNIDAD-2026-011", numeroFabrica: "2357", color: null, modelo: "Flex 38", estadoFabricacion: "pendiente", cliente: { nombre: "Stock" } },
+      ],
+    });
+    render(await EnvioDetailPage({ params: Promise.resolve({ id: "e2" }) }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Envío ENV-002");
+    expect(screen.getByText("En preparación")).toBeInTheDocument();
+    expect(screen.getByText("PI 26103001")).toBeInTheDocument();
+    expect(screen.getByText("· Heshi")).toBeInTheDocument();
+    expect(screen.getByText(/EnvioDetailForm unidades=2 estado=en_preparacion proveedor=Heshi/)).toBeInTheDocument();
+    expect(screen.getByText("Fila: MOV-UNIDAD-2026-010 · fábrica 2056 · color Grafito")).toBeInTheDocument();
+    expect(screen.getByText("Fila: MOV-UNIDAD-2026-011 · fábrica 2357 · color —")).toBeInTheDocument();
+    expect(screen.getByText("Unidades en este envío (2)")).toBeInTheDocument();
   });
 
   it("pasa las unidades sin envío asignado al selector de agregar", async () => {
@@ -122,7 +159,7 @@ describe("EnvioDetailPage", () => {
       ],
     });
     render(await EnvioDetailPage({ params: Promise.resolve({ id: "e1" }) }));
-    expect(screen.getByText("Fila: MOV-UNIDAD-2026-001")).toBeInTheDocument();
+    expect(screen.getByText(/^Fila: MOV-UNIDAD-2026-001/)).toBeInTheDocument();
   });
 
   it("resuelve las URLs firmadas de los documentos del envío", async () => {

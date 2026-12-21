@@ -8,6 +8,8 @@ import { estadoFabricacionLabels, type EstadoFabricacion } from "@/lib/envios/co
 type Unidad = {
   id: string;
   numeroUnidad: string | null;
+  numeroFabrica: string | null;
+  color: string | null;
   clienteNombre: string;
   modelo: string | null;
   estadoFabricacion: string;
@@ -35,6 +37,8 @@ export default function UnidadEnvioRow({ unidad }: { unidad: Unidad }) {
     <div className="flex items-center justify-between gap-3 text-sm py-2 px-3 rounded-lg border border-[#F0F0F0]">
       <Link href={`/admin/unidades/${unidad.id}`} className="min-w-0 hover:underline">
         <span className="font-medium text-[#2F2F2F]">{unidad.numeroUnidad ?? "Sin número"}</span>
+        <span className="text-stone-600 ml-2">Nº fábrica {unidad.numeroFabrica ?? "—"}</span>
+        <span className="text-stone-600 ml-2">Color {unidad.color ?? "—"}</span>
         <span className="text-stone-400 ml-2">{unidad.clienteNombre}</span>
         <span className="text-stone-400 ml-2">{unidad.modelo ?? "Modelo sin definir"}</span>
       </Link>

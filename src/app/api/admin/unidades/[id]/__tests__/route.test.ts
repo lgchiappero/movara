@@ -42,6 +42,8 @@ function makeRequest(body: unknown): NextRequest {
 const VALID = {
   clienteId: "cli1",
   envioId: null,
+  numeroFabrica: null,
+  color: null,
   modelo: null,
   configuracion: null,
   precioCliente: null,

@@ -102,7 +102,7 @@ describe("AdminUnidadesPage", () => {
 
   it("renderiza las opciones de los 3 selectores (cliente/envío/provincia) a partir de la data real", async () => {
     mockFindManyCliente.mockResolvedValueOnce([{ id: "c1", nombre: "Juan García" }]);
-    mockFindManyEnvio.mockResolvedValueOnce([{ id: "e1", numeroPI: "PI-001" }]);
+    mockFindManyEnvio.mockResolvedValueOnce([{ id: "e1", numeroPI: "PI-001" }, { id: "e2", codigo: "ENV-002", numeroPI: "26103001" }]);
     mockFindManyUnidad.mockReset();
     mockFindManyUnidad.mockResolvedValueOnce([]); // lista principal
     mockFindManyUnidad.mockResolvedValueOnce([{ provinciaDestino: "Córdoba" }]); // distinct provincias
@@ -110,6 +110,7 @@ describe("AdminUnidadesPage", () => {
     expect(screen.getByRole("option", { name: "Juan García" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "PI-001" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Córdoba" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "ENV-002 · PI 26103001" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "PI-001" })).toBeInTheDocument();
   });
 
@@ -133,7 +134,7 @@ describe("AdminUnidadesPage", () => {
         provinciaDestino: "Río Negro",
         precioCliente: 50000,
         cliente: { nombre: "Juan" },
-        envio: { numeroPI: "PI-001", fechaEmbarque: null },
+        envio: { id: "e1", codigo: "ENV-001", numeroPI: "PI-001", fechaEmbarque: null },
       },
       {
         id: "u2",
@@ -154,6 +155,8 @@ describe("AdminUnidadesPage", () => {
     expect(screen.getByText("Bariloche, Río Negro")).toBeInTheDocument();
     expect(screen.getByText("USD 50.000")).toBeInTheDocument();
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    // Columna Envío: el código, con link al envío.
+    expect(screen.getByRole("link", { name: "ENV-001" })).toHaveAttribute("href", "/admin/envios/e1");
   });
 
   it("muestra la columna 'Próximo paso' derivada de la lógica de la línea de tiempo", async () => {

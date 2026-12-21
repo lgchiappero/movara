@@ -29,6 +29,10 @@ function makeRequest(body: unknown): NextRequest {
 }
 
 const VALID = {
+  estado: "en_preparacion",
+  proveedor: null,
+  tipoContenedor: null,
+  puertoOrigen: null,
   numeroPI: "PI-001",
   numeroBL: null,
   numeroContenedor: null,

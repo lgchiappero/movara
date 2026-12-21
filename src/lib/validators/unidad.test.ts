@@ -30,6 +30,8 @@ describe("nuevaUnidadSchema", () => {
 const validEdit = {
   clienteId: "cliente_1",
   envioId: null,
+  numeroFabrica: "2056",
+  color: "Grafito",
   modelo: "Flex 38",
   configuracion: null,
   precioCliente: 45000,

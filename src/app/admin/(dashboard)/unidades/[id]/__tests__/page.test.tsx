@@ -375,11 +375,11 @@ describe("UnidadDetailPage", () => {
   it("con envío asignado pero sin documentos: muestra el mensaje correspondiente", async () => {
     mockFindUnique.mockResolvedValueOnce({
       ...UNIDAD_BASE,
-      envio: { id: "e1", numeroPI: "PI-001", documentos: [] },
+      envio: { id: "e1", codigo: "ENV-001", numeroPI: "PI-001", documentos: [] },
     });
     render(await UnidadDetailPage({ params: Promise.resolve({ id: "u1" }) }));
     expect(screen.getByText(/el envío todavía no tiene documentos/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /ir al envío pi-001/i })).toHaveAttribute("href", "/admin/envios/e1");
+    expect(screen.getByRole("link", { name: /ir al envío env-001/i })).toHaveAttribute("href", "/admin/envios/e1");
   });
 
   it("con documentos del envío: los agrupa por sección y resuelve sus URLs firmadas", async () => {
