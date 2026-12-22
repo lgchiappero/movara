@@ -12,6 +12,7 @@ import {
   ESTADOS_COMERCIALES,
   ETIQUETA_ESTADO_COMERCIAL,
   COLOR_ESTADO_COMERCIAL,
+  puedeCambiarEstadoComercial,
 } from "../configuracion";
 
 const COMUN: Ficha = {
@@ -137,5 +138,22 @@ describe("modelo, materiales, estados y lectura de la base", () => {
     for (const e of ESTADOS_COMERCIALES) expect(ETIQUETA_ESTADO_COMERCIAL[e] && COLOR_ESTADO_COMERCIAL[e]).toBeTruthy();
     expect(etiquetaEstadoComercial("reservada")).toBe("Reservada");
     expect(etiquetaEstadoComercial("raro")).toBe("raro");
+  });
+});
+
+describe("puedeCambiarEstadoComercial", () => {
+  it.each([
+    // esAdmin, actual, nuevo, puede
+    [false, "disponible", "reservada", true],
+    [false, "reservada", "disponible", true],
+    [false, "vendida", "vendida", true],
+    [false, "disponible", "vendida", false],
+    [false, "reservada", "vendida", false],
+    [false, "vendida", "disponible", false],
+    [false, "vendida", "reservada", false],
+    [true, "reservada", "vendida", true],
+    [true, "vendida", "disponible", true],
+  ])("admin=%s: %s → %s = %s", (esAdmin, actual, nuevo, puede) => {
+    expect(puedeCambiarEstadoComercial(esAdmin, actual, nuevo)).toBe(puede);
   });
 });

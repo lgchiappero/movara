@@ -209,6 +209,7 @@ export default async function UnidadDetailPage({
       <FichaCasaForm
         endpoint={`/api/admin/unidades/${id}/ficha`}
         modo="unidad"
+        esAdmin={!!session && isAdmin(session.rol)}
         initial={{
           ficha: leerFicha(unidad.ficha),
           materiales: leerMateriales(unidad.materiales),

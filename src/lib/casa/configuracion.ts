@@ -166,6 +166,16 @@ export function etiquetaEstadoComercial(e: string): string {
   return ETIQUETA_ESTADO_COMERCIAL[e as EstadoComercial] ?? e;
 }
 
+/** ¿Este rol puede pasar la unidad del estado comercial `actual` a `nuevo`?
+ * El vendedor puede reservarla (o liberar una reserva); marcarla vendida, o
+ * sacarla de vendida, es solo del administrador. Dejarla igual siempre se puede. */
+export function puedeCambiarEstadoComercial(esAdmin: boolean, actual: string, nuevo: string): boolean {
+  if (esAdmin || actual === nuevo) return true;
+  return actual !== "vendida" && nuevo !== "vendida";
+}
+
+export const SOLO_ADMIN_VENDIDA = 'Solo un administrador puede marcar una unidad como "vendida" o sacarla de vendida';
+
 /** Campos derivados de una unidad que se guardan para listar y buscar. */
 export function derivadosUnidad(u: DatosBusquedaUnidad, c: ConfiguracionCasa): { codigoConfiguracion: string; textoBusqueda: string } {
   const codigo = codigoConfiguracion(u.modelo, c, u.color);

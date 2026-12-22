@@ -18,7 +18,7 @@ import {
   type FichaEntrada as Ficha,
   type ValorEntrada as Valor,
 } from "@/lib/casa/ficha";
-import { ESTADOS_COMERCIALES, ETIQUETA_ESTADO_COMERCIAL, type EstadoComercial } from "@/lib/casa/configuracion";
+import { ESTADOS_COMERCIALES, ETIQUETA_ESTADO_COMERCIAL, puedeCambiarEstadoComercial, type EstadoComercial } from "@/lib/casa/configuracion";
 
 const inputClass =
   "w-full rounded-lg border border-[#E5E5E5] px-3 py-2 text-sm text-[#2F2F2F] bg-white focus:outline-none focus:ring-2 focus:ring-sage-500";
@@ -54,10 +54,12 @@ type Props = {
     upgrades?: string[];
     estadoComercial?: string;
   };
+  /** Sin rol admin no se puede marcar "vendida" ni sacarla de vendida (el servidor también lo exige). */
+  esAdmin?: boolean;
 };
 
 /** Ficha y configuración de una casa (unidad o pedido, el mismo formato). */
-export default function FichaCasaForm({ endpoint, modo, initial }: Props) {
+export default function FichaCasaForm({ endpoint, modo, initial, esAdmin = false }: Props) {
   const router = useRouter();
   const { showSuccess, showError } = useToast();
   const [ficha, setFicha] = useState<Ficha>(initial.ficha);
@@ -119,16 +121,19 @@ export default function FichaCasaForm({ endpoint, modo, initial }: Props) {
 
       {modo === "unidad" && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <label className="block space-y-1.5">
-            <span className={labelClass}>Estado comercial</span>
-            <select className={inputClass} value={estadoComercial} onChange={(e) => setEstadoComercial(e.target.value as EstadoComercial)}>
-              {ESTADOS_COMERCIALES.map((e) => (
-                <option key={e} value={e}>
-                  {ETIQUETA_ESTADO_COMERCIAL[e]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="space-y-1.5">
+            <label className="block space-y-1.5">
+              <span className={labelClass}>Estado comercial</span>
+              <select className={inputClass} value={estadoComercial} onChange={(e) => setEstadoComercial(e.target.value as EstadoComercial)}>
+                {ESTADOS_COMERCIALES.map((e) => (
+                  <option key={e} value={e} disabled={!puedeCambiarEstadoComercial(esAdmin, initial.estadoComercial ?? "disponible", e)}>
+                    {ETIQUETA_ESTADO_COMERCIAL[e]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!esAdmin && <p className="text-xs text-stone-500">Marcarla vendida, o sacarla de vendida, lo hace un administrador.</p>}
+          </div>
           <CampoValor label="Modelo de fábrica" valor={ficha.modeloFabrica} onChange={(v) => setFicha((f) => ({ ...f, modeloFabrica: v }))} />
         </div>
       )}

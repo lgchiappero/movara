@@ -90,6 +90,24 @@ describe("FichaCasaForm", () => {
     expect(b.ficha.cocina.alacena).toBe(false);
   });
 
+  it("vendedor: no puede elegir 'vendida'; con una vendida, solo puede dejarla vendida", () => {
+    const { unmount } = render(<FichaCasaForm endpoint="/x" modo="unidad" initial={{ ficha: {}, estadoComercial: "disponible" }} />);
+    expect(screen.getByRole("option", { name: "Vendida" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Reservada" })).toBeEnabled();
+    expect(screen.getByText(/lo hace un administrador/)).toBeInTheDocument();
+    unmount();
+    render(<FichaCasaForm endpoint="/x" modo="unidad" initial={{ ficha: {}, estadoComercial: "vendida" }} />);
+    expect(screen.getByRole("option", { name: "Disponible" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Reservada" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Vendida" })).toBeEnabled();
+  });
+
+  it("administrador: todas las opciones habilitadas", () => {
+    render(<FichaCasaForm endpoint="/x" modo="unidad" esAdmin initial={{ ficha: {}, estadoComercial: "vendida" }} />);
+    for (const n of ["Disponible", "Reservada", "Vendida"]) expect(screen.getByRole("option", { name: n })).toBeEnabled();
+    expect(screen.queryByText(/lo hace un administrador/)).toBeNull();
+  });
+
   it("error del servidor con detalle; error de red", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Datos inválidos", details: [{ path: ["ficha", "bano"], message: "Muy grande" }] }) });
     render(<FichaCasaForm endpoint="/x" modo="pedido" initial={{ ficha: {} }} />);
