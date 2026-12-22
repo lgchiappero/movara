@@ -59,24 +59,57 @@ async function elegirEnvio(user: ReturnType<typeof userEvent.setup>, texto: RegE
 }
 
 describe("CostoLogisticaModal — nuevo costo", () => {
-  it("campos pedidos y los 7 conceptos de logística internacional", () => {
+  it("campos pedidos, los tipos de costo y los tres estados", () => {
     renderModal();
     expect(screen.getByRole("heading", { name: "Nuevo costo de logística" })).toBeInTheDocument();
-    for (const l of ["Concepto", "Descripción", "Moneda", "Importe total", "Fecha de pago", "Notas"]) {
+    for (const l of ["Tipo de costo", "Descripción", "Moneda", "Importe total", "Fecha de pago", "Certeza", "Reparto entre las casas", "Notas"]) {
       expect(screen.getByLabelText(l)).toBeInTheDocument();
     }
-    expect(Array.from((screen.getByLabelText("Concepto") as HTMLSelectElement).options).map((o) => o.text)).toEqual([
-      "Flete marítimo",
-      "Seguro de carga",
-      "Aduana",
-      "Despachante",
-      "Gastos portuarios",
-      "VEP",
-      "Otro",
-    ]);
+    const tipos = Array.from((screen.getByLabelText("Tipo de costo") as HTMLSelectElement).options).map((o) => o.text);
+    expect(tipos).toHaveLength(19);
+    expect(tipos).toEqual(expect.arrayContaining(["Mercadería (FOB)", "Flete marítimo", "IVA de servicios", "Instalación"]));
     expect(screen.getByRole("radio", { name: "Pagado" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Sin pago propio" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Comprobante/)).toBeInTheDocument();
-    expect(screen.getByText("Elegí un envío para ver el reparto.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Tipo de cambio/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Documento de origen")).not.toBeInTheDocument();
+  });
+
+  it("IVA y percepciones vienen marcados recuperables; en pesos pide tipo de cambio", async () => {
+    const { user } = renderModal({ envioIdInicial: "e1" });
+    const recuperable = screen.getByLabelText(/Recuperable/);
+    expect(recuperable).not.toBeChecked();
+    await user.selectOptions(screen.getByLabelText("Tipo de costo"), "iva_servicios");
+    expect(recuperable).toBeChecked();
+    await user.selectOptions(screen.getByLabelText("Tipo de costo"), "flete_interno");
+    expect(recuperable).not.toBeChecked();
+    await user.selectOptions(screen.getByLabelText("Moneda"), "ARS");
+    await user.type(screen.getByLabelText(/Tipo de cambio/), "1450");
+    await user.type(screen.getByLabelText("Importe total"), "2800000");
+    await user.click(screen.getByRole("radio", { name: "Sin pago propio" }));
+    expect(screen.queryByLabelText(/Comprobante/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Registrar costo" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(form().get("tipoCambio")).toBe("1450");
+    expect(form().get("estado")).toBe("no_aplica");
+    expect(form().get("tipo")).toBe("flete_interno");
+  });
+
+  it("asigna el costo entero a una casa y elige el documento de origen", async () => {
+    const { user } = renderModal({
+      envioIdInicial: "e1",
+      unidades: [{ id: "u1", nombre: "MOV-1 (fábrica 2056)" }, { id: "u2", nombre: "MOV-2 (fábrica 2357)" }],
+      documentos: [{ id: "d1", nombre: "PI 26103001.pdf" }],
+    });
+    await user.selectOptions(screen.getByLabelText("Tipo de costo"), "fob_mercaderia");
+    await user.selectOptions(screen.getByLabelText("Reparto entre las casas"), "u2");
+    await user.selectOptions(screen.getByLabelText("Documento de origen"), "d1");
+    await user.type(screen.getByLabelText("Importe total"), "7000");
+    await user.click(screen.getByRole("button", { name: "Registrar costo" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(form().get("asignarA")).toBe("u2");
+    expect(form().get("prorratear")).toBe("false");
+    expect(form().get("documentoId")).toBe("d1");
   });
 
   it("busca envíos por PI o contenedor y muestra el reparto del prorrateo", async () => {
@@ -85,6 +118,7 @@ describe("CostoLogisticaModal — nuevo costo", () => {
     await user.type(screen.getByPlaceholderText("Buscar por PI o contenedor..."), "MSCU");
     await waitFor(() => expect(screen.getAllByRole("button", { name: /PI-001 · MSCU1234567 \(3 unidades\)/ })).toHaveLength(1));
     await user.click(screen.getByRole("button", { name: /PI-001/ }));
+    await user.selectOptions(screen.getByLabelText("Reparto entre las casas"), "iguales");
     await user.type(screen.getByLabelText("Importe total"), "4200");
     expect(screen.getByText("USD 4.200 ÷ 3 unidades = USD 1.400 c/u")).toBeInTheDocument();
   });
@@ -95,6 +129,7 @@ describe("CostoLogisticaModal — nuevo costo", () => {
     await registrar();
     expect(screen.getByText("Elegí un envío")).toBeInTheDocument();
     await elegirEnvio(user, /Sin PI/);
+    await user.selectOptions(screen.getByLabelText("Reparto entre las casas"), "iguales");
     expect(screen.getByText("El envío no tiene unidades asignadas.")).toBeInTheDocument();
     await registrar();
     expect(screen.getByText("El importe debe ser mayor a 0")).toBeInTheDocument();
@@ -103,7 +138,6 @@ describe("CostoLogisticaModal — nuevo costo", () => {
     await registrar();
     expect(screen.getByText("Falta la fecha del pago")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Fecha de pago"), "2026-09-01");
-    await user.click(screen.getByLabelText(/Prorratear entre unidades del envío/));
     await registrar();
     expect(screen.getByText("El envío no tiene unidades para prorratear el costo")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -112,12 +146,12 @@ describe("CostoLogisticaModal — nuevo costo", () => {
   it("registra con POST multipart (prorrateo y comprobante incluidos)", async () => {
     const { user, onSaved } = renderModal();
     await elegirEnvio(user, /PI-001/);
-    await user.selectOptions(screen.getByLabelText("Concepto"), "portuarios");
+    await user.selectOptions(screen.getByLabelText("Tipo de costo"), "terminal_puerto");
     await user.type(screen.getByLabelText("Descripción"), "Terminal 4");
     await user.type(screen.getByLabelText("Importe total"), "1500");
     await user.clear(screen.getByLabelText("Fecha de pago"));
     await user.type(screen.getByLabelText("Fecha de pago"), "2026-09-05");
-    await user.click(screen.getByLabelText(/Prorratear entre unidades del envío/));
+    await user.selectOptions(screen.getByLabelText("Reparto entre las casas"), "iguales");
     await user.upload(screen.getByLabelText(/Comprobante/), new File(["%PDF"], "t4.pdf", { type: "application/pdf" }));
     await user.click(screen.getByRole("button", { name: "Registrar costo" }));
 
@@ -126,7 +160,11 @@ describe("CostoLogisticaModal — nuevo costo", () => {
     expect(fetchMock.mock.calls[0][1].method).toBe("POST");
     expect(Object.fromEntries([...form().entries()].filter(([k]) => k !== "comprobante"))).toEqual({
       envioId: "e1",
-      concepto: "portuarios",
+      tipo: "terminal_puerto",
+      recuperable: "false",
+      certeza: "real",
+      documentoId: "",
+      asignarA: "",
       descripcion: "Terminal 4",
       moneda: "USD",
       importe: "1500",
@@ -169,13 +207,13 @@ describe("CostoLogisticaModal — editar", () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     const { user, onSaved } = renderModal({ costo: COSTO });
     expect(screen.getByRole("heading", { name: "Editar costo de logística" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Concepto")).toHaveValue("aduana");
+    expect(screen.getByLabelText("Tipo de costo")).toHaveValue("derecho_importacion");
     expect(screen.getByLabelText("Descripción")).toHaveValue("Liquidación");
     expect(screen.getByLabelText("Moneda")).toHaveValue("ARS");
     expect(screen.getByLabelText("Importe total")).toHaveValue(90000);
     expect(screen.getByLabelText("Fecha de pago")).toHaveValue("2026-09-12");
     expect(screen.getByRole("radio", { name: "Pendiente" })).toBeChecked();
-    expect(screen.getByLabelText(/Prorratear/)).toBeChecked();
+    expect(screen.getByLabelText("Reparto entre las casas")).toHaveValue("iguales");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(fetchMock.mock.calls[0][0]).toBe("/api/admin/logistica/c1");
@@ -183,9 +221,23 @@ describe("CostoLogisticaModal — editar", () => {
     expect(form().has("envioId")).toBe(false);
   });
 
-  it("un concepto desconocido cae a Flete; comprobante existente se ofrece reemplazar", () => {
-    renderModal({ costo: { ...COSTO, concepto: "raro", estado: "pagado", moneda: "USD", comprobanteUrl: "x" } });
-    expect(screen.getByLabelText("Concepto")).toHaveValue("flete");
+  it("un concepto desconocido cae a Otros; el tipo guardado manda; comprobante existente se ofrece reemplazar", () => {
+    const { unmount } = render(
+      <ToastProvider>
+        <CostoLogisticaModal envios={ENVIOS} onClose={() => {}} onSaved={() => {}} costo={{ ...COSTO, concepto: "otro", tipo: "instalacion", recuperable: false, certeza: "cotizado", tipoCambio: 1500, estado: "no_aplica" }} />
+      </ToastProvider>,
+    );
+    expect(screen.getByLabelText("Tipo de costo")).toHaveValue("instalacion");
+    expect(screen.getByLabelText("Certeza")).toHaveValue("cotizado");
+    expect(screen.getByLabelText(/Tipo de cambio/)).toHaveValue(1500);
+    expect(screen.getByRole("radio", { name: "Sin pago propio" })).toBeChecked();
+    unmount();
+    renderModal({
+      costo: { ...COSTO, concepto: "raro", estado: "pagado", moneda: "USD", comprobanteUrl: "x", prorrateos: [{ unidadId: "u2", unidadNumero: "MOV-2", importe: 90000 }] },
+      unidades: [{ id: "u1", nombre: "MOV-1" }, { id: "u2", nombre: "MOV-2" }],
+    });
+    expect(screen.getByLabelText("Tipo de costo")).toHaveValue("otros");
+    expect(screen.getByLabelText("Reparto entre las casas")).toHaveValue("u2");
     expect(screen.getByLabelText(/Comprobante \(reemplazar\)/)).toBeInTheDocument();
   });
 });

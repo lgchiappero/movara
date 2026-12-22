@@ -114,6 +114,7 @@ describe("POST /api/admin/envios/[id]/documentos", () => {
         descripcion: "BL original",
         url: "envios/e1/bl.pdf",
         tipo: "application/pdf",
+        tipoDocumento: null,
         subidoPor: SESSION.email,
       },
     });
@@ -166,5 +167,32 @@ describe("POST /api/admin/envios/[id]/documentos", () => {
     });
     const res = await POST(req, { params: Promise.resolve({ id: "e1" }) });
     expect(res.status).toBe(400);
+  });
+
+  describe("tipo de documento y permisos (vendedor)", () => {
+    const ctx = { params: Promise.resolve({ id: "e1" }) };
+    it("el administrador guarda el tipo (PI, cotización…)", async () => {
+      mockCreate.mockResolvedValueOnce({ id: "d1" });
+      const res = await POST(makeFormRequest({ file: pdfFile("pi.pdf"), seccion: "04_produccion", tipoDocumento: "pi" }), ctx);
+      expect(res.status).toBe(201);
+      expect(mockCreate.mock.calls[0][0].data.tipoDocumento).toBe("pi");
+    });
+    it("tipo inválido: 400", async () => {
+      expect((await POST(makeFormRequest({ file: pdfFile(), seccion: "04_produccion", tipoDocumento: "raro" }), ctx)).status).toBe(400);
+    });
+    it("vendedor: PI, BL, despacho, factura, cotización o sin tipo → 403 sin subir nada; fotos e inspección sí", async () => {
+      mockGetAdminUser.mockResolvedValue({ id: "v1", nombre: "Vera", email: "vera@movara.com.ar", rol: "vendedor" });
+      for (const tipo of ["pi", "bl", "despacho", "factura", "cotizacion", ""]) {
+        const res = await POST(makeFormRequest({ file: pdfFile(), seccion: "05_embarque", ...(tipo ? { tipoDocumento: tipo } : {}) }), ctx);
+        expect(res.status).toBe(403);
+        expect(await res.json()).toEqual({ error: "Ese documento lo ve y lo sube solo un administrador" });
+      }
+      expect(mockUploadDocument).not.toHaveBeenCalled();
+      expect(mockCreate).not.toHaveBeenCalled();
+      mockCreate.mockResolvedValue({ id: "d2" });
+      for (const tipo of ["fotos", "inspeccion"]) {
+        expect((await POST(makeFormRequest({ file: pdfFile("f.pdf"), seccion: "04_produccion", tipoDocumento: tipo }), ctx)).status).toBe(201);
+      }
+    });
   });
 });

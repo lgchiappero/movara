@@ -8,6 +8,7 @@ import {
   CONCEPTO_LOGISTICA_OPTIONS,
   ESTADO_COSTO_OPTIONS,
 } from "@/lib/cobranza/constantes";
+import { CERTEZAS, TIPOS_COSTO } from "@/lib/costos/tipos";
 
 const stringOrNull = z.union([z.string(), z.null()]).transform((v) => (v === "" || v === null ? null : v));
 
@@ -24,7 +25,10 @@ const cuotaInputSchema = z.object({
 export const crearAcuerdoSchema = z
   .object({
     tipo: z.enum(TIPO_ACUERDO_OPTIONS),
-    unidadId: z.string().min(1, "Falta la unidad"),
+    // Un plan es de una unidad o de un envío (pagos que cubren varias casas,
+    // ej. la PI de fábrica). Exactamente uno; los de envío son solo pagos.
+    unidadId: z.string().min(1, "Falta la unidad").optional(),
+    envioId: z.string().min(1).optional(),
     concepto: z.string().min(1, "Falta el concepto"),
     descripcion: stringOrNull.optional(),
     contraparte: z.string().trim().min(1, "Falta la contraparte"),
@@ -34,6 +38,12 @@ export const crearAcuerdoSchema = z
     cuotas: z.array(cuotaInputSchema).min(1, "Agregá al menos una cuota"),
   })
   .superRefine((data, ctx) => {
+    if (!!data.unidadId === !!data.envioId) {
+      ctx.addIssue({ code: "custom", path: ["unidadId"], message: data.unidadId ? "Elegí la unidad o el envío, no los dos" : "Falta la unidad" });
+    }
+    if (data.envioId && data.tipo !== "pago") {
+      ctx.addIssue({ code: "custom", path: ["tipo"], message: "Un plan de un envío solo puede ser de pago a un proveedor" });
+    }
     const conceptosValidos: readonly string[] =
       data.tipo === "cobro" ? CONCEPTO_COBRO_OPTIONS : CONCEPTO_PAGO_OPTIONS;
     if (!conceptosValidos.includes(data.concepto)) {
@@ -85,8 +95,29 @@ export type EditarPlanInput = z.infer<typeof editarPlanSchema>;
 /** Costo de logística internacional (por envío) — alta y edición. Llega
  * como multipart (por el comprobante), así que los números y booleanos
  * vienen como string y se coercionan acá. */
+const verdadero = z.enum(["true", "false"]).transform((v) => v === "true");
+
 export const costoLogisticaSchema = z.object({
-  concepto: z.enum(CONCEPTO_LOGISTICA_OPTIONS, { message: "Concepto inválido" }),
+  // Con "tipo" (el formulario nuevo) el concepto se deduce del tipo.
+  concepto: z.enum(CONCEPTO_LOGISTICA_OPTIONS, { message: "Concepto inválido" }).optional(),
+  tipo: z.enum(TIPOS_COSTO, { message: "Tipo de costo inválido" }).optional(),
+  recuperable: verdadero.optional(),
+  certeza: z.enum(CERTEZAS, { message: "Certeza inválida" }).default("real"),
+  tipoCambio: z
+    .union([z.literal(""), z.coerce.number().positive("El tipo de cambio debe ser mayor a 0")])
+    .optional()
+    .transform((v) => (typeof v === "number" ? v : null)),
+  documentoId: z
+    .string()
+    .max(60)
+    .optional()
+    .transform((v) => v || null),
+  /** Asignar el costo entero a una casa del envío (ej. su mercadería o su instalación). */
+  asignarA: z
+    .string()
+    .max(60)
+    .optional()
+    .transform((v) => v || null),
   descripcion: stringOrNull.optional(),
   moneda: z.enum(MONEDA_OPTIONS),
   importe: z.coerce.number().positive("El importe debe ser mayor a 0"),

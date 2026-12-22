@@ -136,6 +136,7 @@ export function filasPorUnidad(
 ): FilaPlanUnidad[] {
   const planesPorUnidad = new Map<string, AcuerdoConDetalle[]>();
   for (const p of planes) {
+    if (!p.unidadId) continue; // plan de un envío: no es de ninguna unidad
     const lista = planesPorUnidad.get(p.unidadId) ?? [];
     lista.push(p);
     planesPorUnidad.set(p.unidadId, lista);

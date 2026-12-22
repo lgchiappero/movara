@@ -11,6 +11,11 @@ const inputClass =
 const labelClass = "text-sm font-medium text-[#2F2F2F]";
 
 type Envio = {
+  naviera?: string | null;
+  puertoDestino?: string | null;
+  depositoFiscal?: string | null;
+  diasTransito?: number | null;
+  diasLibres?: number | null;
   estado: string;
   proveedor: string | null;
   tipoContenedor: string | null;
@@ -41,11 +46,14 @@ export default function EnvioDetailForm({
   id,
   initial,
   cantidadUnidades,
+  mostrarCostos = true,
 }: {
   id: string;
   initial: Envio;
   /** Unidades del envío: para el costo logístico por unidad. */
   cantidadUnidades: number;
+  /** Solo administrador: costos del envío (el vendedor no los recibe ni los manda). */
+  mostrarCostos?: boolean;
 }) {
   const router = useRouter();
   const [form, setForm] = useState({
@@ -53,6 +61,11 @@ export default function EnvioDetailForm({
     proveedor: initial.proveedor ?? "",
     tipoContenedor: initial.tipoContenedor ?? "",
     puertoOrigen: initial.puertoOrigen ?? "",
+    naviera: initial.naviera ?? "",
+    puertoDestino: initial.puertoDestino ?? "",
+    depositoFiscal: initial.depositoFiscal ?? "",
+    diasTransito: initial.diasTransito?.toString() ?? "",
+    diasLibres: initial.diasLibres?.toString() ?? "",
     numeroPI: initial.numeroPI ?? "",
     numeroBL: initial.numeroBL ?? "",
     numeroContenedor: initial.numeroContenedor ?? "",
@@ -86,17 +99,26 @@ export default function EnvioDetailForm({
           proveedor: form.proveedor.trim() || null,
           tipoContenedor: form.tipoContenedor.trim() || null,
           puertoOrigen: form.puertoOrigen.trim() || null,
+          naviera: form.naviera.trim() || null,
+          puertoDestino: form.puertoDestino.trim() || null,
+          depositoFiscal: form.depositoFiscal.trim() || null,
+          diasTransito: toNumberOrNull(form.diasTransito),
+          diasLibres: toNumberOrNull(form.diasLibres),
           numeroPI: form.numeroPI.trim() || null,
           numeroBL: form.numeroBL.trim() || null,
           numeroContenedor: form.numeroContenedor.trim() || null,
           fechaEmbarque: form.fechaEmbarque || null,
           fechaArriboEstimado: form.fechaArriboEstimado || null,
           fechaArribo: form.fechaArribo || null,
-          costoPI: toNumberOrNull(form.costoPI),
-          costoFlete: toNumberOrNull(form.costoFlete),
-          costoSeguro: toNumberOrNull(form.costoSeguro),
-          costoAduana: toNumberOrNull(form.costoAduana),
-          costoOtrosInternacional: toNumberOrNull(form.costoOtrosInternacional),
+          ...(mostrarCostos
+            ? {
+                costoPI: toNumberOrNull(form.costoPI),
+                costoFlete: toNumberOrNull(form.costoFlete),
+                costoSeguro: toNumberOrNull(form.costoSeguro),
+                costoAduana: toNumberOrNull(form.costoAduana),
+                costoOtrosInternacional: toNumberOrNull(form.costoOtrosInternacional),
+              }
+            : {}),
           notas: form.notas.trim() || null,
         }),
       });
@@ -140,6 +162,29 @@ export default function EnvioDetailForm({
         <label className="block space-y-1.5">
           <span className={labelClass}>Puerto de origen</span>
           <input className={inputClass} value={form.puertoOrigen} onChange={(e) => set("puertoOrigen", e.target.value)} />
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Naviera</span>
+          <input className={inputClass} value={form.naviera} onChange={(e) => set("naviera", e.target.value)} />
+        </label>
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Puerto de destino</span>
+          <input className={inputClass} value={form.puertoDestino} onChange={(e) => set("puertoDestino", e.target.value)} />
+        </label>
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Depósito fiscal</span>
+          <input className={inputClass} value={form.depositoFiscal} onChange={(e) => set("depositoFiscal", e.target.value)} />
+        </label>
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Días de tránsito</span>
+          <input type="number" min="0" className={inputClass} value={form.diasTransito} onChange={(e) => set("diasTransito", e.target.value)} />
+        </label>
+        <label className="block space-y-1.5">
+          <span className={labelClass}>Días libres de contenedor</span>
+          <input type="number" min="0" className={inputClass} value={form.diasLibres} onChange={(e) => set("diasLibres", e.target.value)} />
         </label>
       </div>
 
@@ -201,6 +246,7 @@ export default function EnvioDetailForm({
         </label>
       </div>
 
+      {mostrarCostos && (
       <div className="rounded-2xl border border-[#F3C6C6] p-4 space-y-3" style={{ backgroundColor: "#fff0f0" }}>
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold uppercase tracking-widest text-red-700">Costos internacionales</h3>
@@ -270,6 +316,7 @@ export default function EnvioDetailForm({
           cantidadUnidades={cantidadUnidades}
         />
       </div>
+      )}
 
       <label className="block space-y-1.5">
         <span className={labelClass}>Notas</span>

@@ -132,6 +132,29 @@ describe("PATCH /api/admin/envios/[id]", () => {
     const res = await PATCH(makeRequest(VALID), { params: Promise.resolve({ id: "e1" }) });
     expect(res.status).toBe(500);
   });
+
+  it("vendedor: los costos que mande se ignoran (no se guardan) y la respuesta no trae el envío", async () => {
+    mockGetAdminUser.mockResolvedValue({ id: "v1", nombre: "Vera", email: "v@x.com", rol: "vendedor" });
+    const body = { ...VALID, costoPI: 99999, costoFlete: 1, costoSeguro: 2, costoAduana: 3, costoOtrosInternacional: 4, naviera: "MSC" };
+    mockUpdate.mockResolvedValueOnce({ id: "e1", ...body });
+    const res = await PATCH(makeRequest(body), { params: Promise.resolve({ id: "e1" }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    const data = mockUpdate.mock.calls[0][0].data;
+    for (const campo of ["costoPI", "costoFlete", "costoSeguro", "costoAduana", "costoOtrosInternacional"]) {
+      expect(data).not.toHaveProperty(campo);
+    }
+    expect(data.naviera).toBe("MSC");
+  });
+
+  it("admin: guarda los costos y devuelve el envío", async () => {
+    mockGetAdminUser.mockResolvedValue({ id: "a1", nombre: "Admin", email: "a@x.com", rol: "admin" });
+    const body = { ...VALID, costoFlete: 7700 };
+    mockUpdate.mockResolvedValueOnce({ id: "e1", ...body });
+    const res = await PATCH(makeRequest(body), { params: Promise.resolve({ id: "e1" }) });
+    expect(mockUpdate.mock.calls[0][0].data.costoFlete).toBe(7700);
+    expect((await res.json()).envio).toBeTruthy();
+  });
 });
 
 function makeDeleteRequest(): NextRequest {

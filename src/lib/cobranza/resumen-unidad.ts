@@ -63,5 +63,5 @@ export async function resumenCobranzaPorUnidad(unidadIds: string[]): Promise<Map
       acuerdo: { select: { unidadId: true, tipo: true, moneda: true, concepto: true } },
     },
   });
-  return resumirMovimientos(movimientos);
+  return resumirMovimientos(movimientos.flatMap((m) => (m.acuerdo.unidadId ? [{ ...m, acuerdo: { ...m.acuerdo, unidadId: m.acuerdo.unidadId } }] : [])));
 }

@@ -55,6 +55,12 @@ export async function PATCH(
     where: { unidadId: id, estado: "confirmado" },
     select: { id: true },
   });
+  // Costos de transporte y grúa: los cambia solo un administrador.
+  const sesion = await getAdminUser();
+  if (!sesion || !isAdmin(sesion.rol)) {
+    delete parsed.data.costoTransporteNacional;
+    delete parsed.data.costoGrua;
+  }
   const { garantiaActivada, garantiaInicio, ...resto } = parsed.data;
   const data = reciboConfirmado
     ? resto

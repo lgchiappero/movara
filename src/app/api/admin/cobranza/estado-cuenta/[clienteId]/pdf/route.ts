@@ -33,7 +33,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cli
     const movido = sumaImportes(a.movimientos);
     return {
       id: a.id,
-      unidadNumero: a.unidad.numeroUnidad,
+      unidadNumero: a.unidad?.numeroUnidad ?? null,
       concepto: a.concepto,
       moneda: a.moneda,
       totalAcordado: a.totalAcordado,
@@ -43,7 +43,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ cli
   });
 
   const movimientos: MovimientoParaPdf[] = acuerdosRaw
-    .flatMap((a) => a.movimientos.map((m) => ({ ...m, moneda: a.moneda, unidadNumero: a.unidad.numeroUnidad })))
+    .flatMap((a) => a.movimientos.map((m) => ({ ...m, moneda: a.moneda, unidadNumero: a.unidad?.numeroUnidad ?? null })))
     .sort((a, b) => b.fecha.getTime() - a.fecha.getTime())
     .map((m) => ({
       id: m.id,

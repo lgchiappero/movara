@@ -67,12 +67,15 @@ export default function NuevoPlanPagoModal({
   tipo = "cobro",
   unidades,
   unidadIdInicial,
+  envio,
   onClose,
   onCreated,
 }: {
   tipo?: TipoAcuerdo;
   unidades: UnidadOpcion[];
   unidadIdInicial?: string;
+  /** Plan de un envío (pago que cubre varias casas, ej. la PI de fábrica): no se elige unidad. */
+  envio?: { id: string; nombre: string };
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -172,7 +175,7 @@ export default function NuevoPlanPagoModal({
   const resumen = resumenPlan(cuotas.map((c) => c.descripcion));
 
   function validar(): string | null {
-    if (!unidadId) return "Elegí una unidad";
+    if (!envio && !unidadId) return "Elegí una unidad";
     if (!contraparte.trim()) return esCobro ? "Falta el cliente" : "Falta el proveedor";
     if (totalNum <= 0) return "El total acordado debe ser mayor a 0";
     if (cuotas.length === 0) return "Agregá al menos una cuota";
@@ -195,7 +198,7 @@ export default function NuevoPlanPagoModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tipo,
-          unidadId,
+          ...(envio ? { envioId: envio.id } : { unidadId }),
           contraparte: contraparte.trim(),
           concepto: esCobro ? "venta" : concepto,
           descripcion: descripcion.trim() || null,
@@ -248,6 +251,11 @@ export default function NuevoPlanPagoModal({
             </button>
           </div>
 
+          {envio ? (
+            <p className="text-sm text-stone-500">
+              Envío: <strong className="text-[#2F2F2F]">{envio.nombre}</strong> (el pago cubre todas sus casas)
+            </p>
+          ) : (
           <label className="block space-y-1">
             <span className={labelClass}>Unidad</span>
             <SearchableSelect
@@ -261,6 +269,7 @@ export default function NuevoPlanPagoModal({
               }))}
             />
           </label>
+          )}
 
           <label className="block space-y-1">
             <span className={labelClass}>{esCobro ? "Cliente" : "Proveedor"}</span>

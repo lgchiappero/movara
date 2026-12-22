@@ -168,7 +168,7 @@ export function PlanDePago({
             </p>
           ) : (
             <p className="text-xs text-stone-400 mt-0.5">
-              Unidad {plan.unidadNumero ?? "sin número"} · {plan.clienteNombre}
+              {plan.unidadId ? `Unidad ${plan.unidadNumero ?? "sin número"} · ${plan.clienteNombre}` : `Envío ${plan.envioCodigo ?? "sin código"} · cubre todas sus casas`}
             </p>
           )}
         </div>

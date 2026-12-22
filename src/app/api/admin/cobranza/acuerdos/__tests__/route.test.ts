@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockGetAdminUser, mockFindUniqueUnidad, mockCreateAcuerdo, mockFindFirstAcuerdo } = vi.hoisted(() => ({
+const { mockGetAdminUser, mockFindUniqueUnidad, mockCreateAcuerdo, mockFindFirstAcuerdo, mockFindUniqueEnvio } = vi.hoisted(() => ({
+  mockFindUniqueEnvio: vi.fn(),
   mockFindFirstAcuerdo: vi.fn(),
   mockGetAdminUser: vi.fn(),
   mockFindUniqueUnidad: vi.fn(),
@@ -10,6 +11,7 @@ const { mockGetAdminUser, mockFindUniqueUnidad, mockCreateAcuerdo, mockFindFirst
 vi.mock("@/lib/db", () => ({
   db: {
     unidad: { findUnique: mockFindUniqueUnidad },
+    envio: { findUnique: mockFindUniqueEnvio },
     acuerdoPago: { create: mockCreateAcuerdo, findFirst: mockFindFirstAcuerdo },
   },
 }));
@@ -155,5 +157,38 @@ describe("POST /api/admin/cobranza/acuerdos", () => {
       })
     );
     expect(res.status).toBe(201);
+  });
+
+  describe("plan de pago de un envío (la PI de fábrica que cubre varias casas)", () => {
+    const PLAN_ENVIO = {
+      tipo: "pago",
+      envioId: "env2",
+      contraparte: "Heshi",
+      concepto: "fabrica",
+      moneda: "USD",
+      totalAcordado: 15200,
+      cuotas: [
+        { descripcion: "Depósito 30%", importe: 4560, vencimiento: null },
+        { descripcion: "Saldo 70%", importe: 10640, vencimiento: "2026-12-22" },
+      ],
+    };
+    it("crea el plan con envioId y sin unidad", async () => {
+      mockFindUniqueEnvio.mockResolvedValueOnce({ id: "env2" });
+      const res = await POST(makeRequest(PLAN_ENVIO));
+      expect(res.status).toBe(201);
+      expect(mockCreateAcuerdo.mock.calls[0][0].data).toMatchObject({ envioId: "env2", unidadId: null, totalAcordado: 15200 });
+      expect(mockFindUniqueUnidad).not.toHaveBeenCalled();
+    });
+    it("404 si el envío no existe; 400 si es de cobro, o trae unidad y envío, o ninguno", async () => {
+      mockFindUniqueEnvio.mockResolvedValueOnce(null);
+      expect((await POST(makeRequest(PLAN_ENVIO))).status).toBe(404);
+      const cobro = await POST(makeRequest({ ...PLAN_ENVIO, tipo: "cobro", concepto: "venta" }));
+      expect(await cobro.json()).toEqual({ error: "Un plan de un envío solo puede ser de pago a un proveedor" });
+      expect((await POST(makeRequest({ ...PLAN_ENVIO, unidadId: "u1" }))).status).toBe(400);
+      const ninguno = { ...PLAN_ENVIO } as Record<string, unknown>;
+      delete ninguno.envioId;
+      expect((await POST(makeRequest(ninguno))).status).toBe(400);
+      expect(mockCreateAcuerdo).not.toHaveBeenCalled();
+    });
   });
 });

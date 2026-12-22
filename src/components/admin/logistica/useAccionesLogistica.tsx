@@ -12,7 +12,10 @@ export type AccionesLogistica = {
 };
 
 /** Alta / edición / baja de costos de logística internacional, con su modal. */
-export function useAccionesLogistica(envios: EnvioOpcion[]): { acciones: AccionesLogistica; modales: React.ReactNode } {
+export function useAccionesLogistica(
+  envios: EnvioOpcion[],
+  extra: { unidades?: { id: string; nombre: string }[]; documentos?: { id: string; nombre: string }[] } = {},
+): { acciones: AccionesLogistica; modales: React.ReactNode } {
   const router = useRouter();
   const [nuevo, setNuevo] = useState<{ envioId?: string } | null>(null);
   const [editar, setEditar] = useState<CostoLogisticaRow | null>(null);
@@ -36,6 +39,8 @@ export function useAccionesLogistica(envios: EnvioOpcion[]): { acciones: Accione
       {nuevo && (
         <CostoLogisticaModal
           envios={envios}
+          unidades={extra.unidades}
+          documentos={extra.documentos}
           envioIdInicial={nuevo.envioId}
           onClose={() => setNuevo(null)}
           onSaved={() => {
@@ -47,6 +52,8 @@ export function useAccionesLogistica(envios: EnvioOpcion[]): { acciones: Accione
       {editar && (
         <CostoLogisticaModal
           envios={envios}
+          unidades={extra.unidades}
+          documentos={extra.documentos}
           costo={editar}
           onClose={() => setEditar(null)}
           onSaved={() => {

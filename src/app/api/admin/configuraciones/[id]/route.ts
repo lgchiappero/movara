@@ -68,6 +68,21 @@ const GestionSchema = z.object({
   // garantiaFechaFin se calcula server-side, no viaja en el input.
 });
 
+/** Campos de costo del pedido: solo administrador. */
+const CAMPOS_COSTO_PEDIDO_SELECT = {
+  costoProveedor: true,
+  costoFlete: true,
+  costoAduana: true,
+  costoOtros: true,
+  montoPI: true,
+  fechaPIPagado: true,
+  gastosDespachante: true,
+  impuestosAduana: true,
+  gastosPortuarios: true,
+  costoGruaDescarga: true,
+  costoTransporteLocal: true,
+} as const;
+
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -80,6 +95,15 @@ export async function PATCH(
     return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
   }
   const data = parsed.data;
+
+  // Costos internos: los cambia solo un administrador. Si los manda un
+  // vendedor (que no los ve), se conservan los guardados.
+  const sesion = await getAdminUser();
+  const esAdminPedido = !!sesion && isAdmin(sesion.rol);
+  if (!esAdminPedido) {
+    const guardados = await db.configuracionPedido.findUnique({ where: { id }, select: CAMPOS_COSTO_PEDIDO_SELECT });
+    if (guardados) Object.assign(data, guardados);
+  }
 
   const saldoPendiente =
     data.precioFinal != null ? data.precioFinal - (data.anticipo ?? 0) : null;
@@ -143,6 +167,13 @@ export async function PATCH(
       await enviarEmailEstado(config.estadoPedido as EstadoPedido, config);
     }
 
+    // Al vendedor no se le devuelven los costos internos ni el margen.
+    if (!esAdminPedido) {
+      const sinCostos = Object.fromEntries(
+        Object.entries(config).filter(([k]) => !(k in CAMPOS_COSTO_PEDIDO_SELECT) && !["costoTotal", "margenUSD", "margenPorcentaje"].includes(k)),
+      );
+      return NextResponse.json({ ok: true, config: sinCostos });
+    }
     return NextResponse.json({ ok: true, config });
   } catch (err) {
     console.error("[admin/configuraciones/:id PATCH]", err);

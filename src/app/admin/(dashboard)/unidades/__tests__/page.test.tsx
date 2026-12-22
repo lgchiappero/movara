@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+const { mockGetAdminUser } = vi.hoisted(() => ({
+  mockGetAdminUser: vi.fn(async () => ({ id: "a1", nombre: "Admin", email: "a@x.com", rol: "admin" })),
+}));
+vi.mock("@/lib/admin/current-user", () => ({ getAdminUser: mockGetAdminUser }));
 vi.mock("@/lib/casa/derivados-db", () => ({ guardarDerivadosUnidad: vi.fn(async () => ({ codigoConfiguracion: "F38", textoBusqueda: "" })), completarDerivadosPendientes: vi.fn(async () => 0) }));
 import { render, screen } from "@testing-library/react";
 
@@ -227,6 +231,23 @@ describe("AdminUnidadesPage", () => {
     render(await AdminUnidadesPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByText("Registrar pago a fábrica")).toBeInTheDocument();
     expect(screen.getByText("Activar garantía")).toBeInTheDocument();
+  });
+
+  it("vendedor: sin columnas de cobranza (Cobrado / Fecha último cobro) y sin consultarla; el precio pactado sí", async () => {
+    mockGetAdminUser.mockResolvedValueOnce({ id: "v1", nombre: "Vera", email: "v@x.com", rol: "vendedor" });
+    mockFindManyUnidad.mockResolvedValueOnce([
+      {
+        id: "u1", clienteId: "c1", numeroUnidad: "MOV-UNIDAD-2026-001", modelo: "Flex 38", estadoFabricacion: "en_produccion",
+        createdAt: new Date("2026-01-01T00:00:00.000Z"), fechaEntrega: null, localidadDestino: null, provinciaDestino: null,
+        precioCliente: 26390, cliente: { nombre: "Juan" }, envio: null,
+      },
+    ]);
+    mockCountUnidad.mockResolvedValueOnce(1);
+    render(await AdminUnidadesPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.queryByText("Cobrado")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fecha último cobro")).not.toBeInTheDocument();
+    expect(mockFindManyMovimiento).not.toHaveBeenCalled();
+    expect(screen.getByText("USD 26.390")).toBeInTheDocument();
   });
 
   it("muestra 'Cobrado' (suma de cobros en USD) y 'Fecha último cobro' por unidad", async () => {

@@ -14,6 +14,11 @@ import { getAdminUser } from "@/lib/admin/current-user";
 import { nombreEnvio } from "@/lib/envios/codigo-envio";
 import { estadoEnvioColors, etiquetaEstadoEnvio, type EstadoEnvio } from "@/lib/envios/constantes";
 import { isAdmin } from "@/lib/admin/roles";
+import { puedeVerDocumento, tiposDocumentoPermitidos } from "@/lib/documentos/tipos";
+import { costosDelEnvio } from "@/lib/costos/envio-db";
+import { serializeAcuerdo } from "@/lib/cobranza/serialize";
+import CostoPrecioTabla from "@/components/admin/costos/CostoPrecioTabla";
+import PagosEnvioSection from "@/components/admin/costos/PagosEnvioSection";
 
 export const dynamic = "force-dynamic";
 
@@ -23,13 +28,16 @@ export default async function EnvioDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const session = await getAdminUser();
+  // Costos, pagos, precios y documentos financieros: solo administrador. Al
+  // vendedor ni siquiera se le consultan (no viajan a la página).
+  const esAdmin = !!session && isAdmin(session.rol);
   const [envio, unidadesDisponibles] = await Promise.all([
     db.envio.findUnique({
       where: { id },
       include: {
         unidades: { orderBy: { createdAt: "desc" }, include: { cliente: { select: { nombre: true } } } },
         documentos: { orderBy: { createdAt: "desc" } },
-        costosLogistica: { include: COSTO_INCLUDE, orderBy: { fecha: "desc" } },
       },
     }),
     db.unidad.findMany({
@@ -41,26 +49,47 @@ export default async function EnvioDetailPage({
 
   if (!envio) notFound();
 
-  const session = await getAdminUser();
-
+  // El vendedor ve solo fotos e inspecciones: el resto ni se firma.
+  const documentosVisibles = envio.documentos.filter((d) => puedeVerDocumento(esAdmin, "envio", d));
   const documentosConUrl: DocumentoSeccionConUrl[] = await Promise.all(
-    envio.documentos.map(async (d) => ({
+    documentosVisibles.map(async (d) => ({
       id: d.id,
       seccion: d.seccion,
       nombre: d.nombre,
       descripcion: d.descripcion,
+      tipoDocumento: d.tipoDocumento,
       subidoPor: d.subidoPor,
       createdAt: d.createdAt.toISOString(),
       signedUrl: await getSignedUrl(BUCKET_MOVARA, d.url),
     }))
   );
 
-  const costosLogistica = await Promise.all(
-    envio.costosLogistica.map(async (c) => {
-      const row = serializeCosto({ ...c, envio: { numeroPI: envio.numeroPI, numeroContenedor: envio.numeroContenedor } });
-      return c.comprobanteUrl ? { ...row, comprobanteSignedUrl: await getSignedUrl(BUCKET_MOVARA, c.comprobanteUrl) } : row;
-    })
-  );
+  const costosLogistica = esAdmin
+    ? await Promise.all(
+        (await db.costoLogistica.findMany({ where: { envioId: id }, include: COSTO_INCLUDE, orderBy: { fecha: "desc" } })).map(async (c) => {
+          const row = serializeCosto({ ...c, envio: { numeroPI: envio.numeroPI, numeroContenedor: envio.numeroContenedor } });
+          return c.comprobanteUrl ? { ...row, comprobanteSignedUrl: await getSignedUrl(BUCKET_MOVARA, c.comprobanteUrl) } : row;
+        })
+      )
+    : [];
+  const [costos, planesEnvio] = esAdmin
+    ? await Promise.all([
+        costosDelEnvio(db, id),
+        db.acuerdoPago.findMany({
+          where: { envioId: id },
+          include: {
+            unidad: { select: { numeroUnidad: true, modelo: true, estadoFabricacion: true, cliente: { select: { id: true, nombre: true } } } },
+            envio: { select: { codigo: true, numeroPI: true } },
+            cuotas: { orderBy: { vencimiento: "asc" } },
+            movimientos: { orderBy: { fecha: "desc" } },
+          },
+          orderBy: { createdAt: "asc" },
+        }),
+      ])
+    : [null, []];
+  const nombreUnidad = (u: { numeroUnidad: string | null; numeroFabrica: string | null }) =>
+    [u.numeroUnidad ?? "Sin número", u.numeroFabrica && `fábrica ${u.numeroFabrica}`].filter(Boolean).join(" · ");
+  const unidadPorId = new Map(envio.unidades.map((u) => [u.id, u]));
 
   return (
     <div className="max-w-3xl mx-auto px-6 py-12 space-y-6">
@@ -92,7 +121,13 @@ export default async function EnvioDetailPage({
       <EnvioDetailForm
         id={id}
         cantidadUnidades={envio.unidades.length}
+        mostrarCostos={esAdmin}
         initial={{
+          naviera: envio.naviera,
+          puertoDestino: envio.puertoDestino,
+          depositoFiscal: envio.depositoFiscal,
+          diasTransito: envio.diasTransito,
+          diasLibres: envio.diasLibres,
           estado: envio.estado,
           proveedor: envio.proveedor,
           tipoContenedor: envio.tipoContenedor,
@@ -103,11 +138,11 @@ export default async function EnvioDetailPage({
           fechaEmbarque: envio.fechaEmbarque?.toISOString() ?? null,
           fechaArriboEstimado: envio.fechaArriboEstimado?.toISOString() ?? null,
           fechaArribo: envio.fechaArribo?.toISOString() ?? null,
-          costoPI: envio.costoPI,
-          costoFlete: envio.costoFlete,
-          costoSeguro: envio.costoSeguro,
-          costoAduana: envio.costoAduana,
-          costoOtrosInternacional: envio.costoOtrosInternacional,
+          costoPI: esAdmin ? envio.costoPI : null,
+          costoFlete: esAdmin ? envio.costoFlete : null,
+          costoSeguro: esAdmin ? envio.costoSeguro : null,
+          costoAduana: esAdmin ? envio.costoAduana : null,
+          costoOtrosInternacional: esAdmin ? envio.costoOtrosInternacional : null,
           notas: envio.notas,
         }}
       />
@@ -149,16 +184,38 @@ export default async function EnvioDetailPage({
         )}
       </div>
 
-      <CostosLogisticaSection
-        envio={{
-          id: envio.id,
-          numeroPI: envio.numeroPI,
-          numeroContenedor: envio.numeroContenedor,
-          cantidadUnidades: envio.unidades.length,
-        }}
-        costos={costosLogistica}
-        rol={session?.rol ?? "vendedor"}
-      />
+      {esAdmin && costos && (
+        <CostoPrecioTabla
+          filas={costos.resultado.unidades.map((r) => ({
+            resultado: r,
+            nombre: nombreUnidad(unidadPorId.get(r.unidadId)!),
+            precioLista: costos.preciosLista.get(r.unidadId) ?? null,
+          }))}
+        />
+      )}
+
+      {esAdmin && (
+        <PagosEnvioSection
+          envio={{ id: envio.id, nombre: nombreEnvio(envio) }}
+          planes={planesEnvio.map(serializeAcuerdo)}
+          rol={session.rol}
+        />
+      )}
+
+      {esAdmin && (
+        <CostosLogisticaSection
+          envio={{
+            id: envio.id,
+            numeroPI: envio.numeroPI,
+            numeroContenedor: envio.numeroContenedor,
+            cantidadUnidades: envio.unidades.length,
+          }}
+          costos={costosLogistica}
+          rol={session.rol}
+          unidades={envio.unidades.map((u) => ({ id: u.id, nombre: nombreUnidad(u) }))}
+          documentos={envio.documentos.map((d) => ({ id: d.id, nombre: d.nombre }))}
+        />
+      )}
 
       <div>
         <h2 className="text-sm font-bold uppercase tracking-widest text-sage-600 mb-4">
@@ -169,7 +226,9 @@ export default async function EnvioDetailPage({
           subida={{ destino: "envios", entidadId: id }}
           secciones={SECCIONES_ENVIO}
           documentos={documentosConUrl}
-          puedeEliminar={!!session && isAdmin(session.rol)}
+          puedeEliminar={esAdmin}
+          tiposDocumento={tiposDocumentoPermitidos(esAdmin, "envio")}
+          tipoObligatorio={!esAdmin}
         />
       </div>
     </div>

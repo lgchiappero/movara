@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { envioSchema } from "@/lib/validators/envio";
+import { envioSchema, CAMPOS_COSTO_ENVIO } from "@/lib/validators/envio";
 import { getAdminUser } from "@/lib/admin/current-user";
 import { isAdmin } from "@/lib/admin/roles";
 
@@ -32,7 +32,11 @@ export async function PATCH(
       return NextResponse.json({ error: "Envío no encontrado" }, { status: 404 });
     }
 
-    const envio = await db.envio.update({ where: { id }, data: parsed.data });
+    // Los costos los cambia solo un administrador (el vendedor no los ve).
+    const sesion = await getAdminUser();
+    const esAdmin = !!sesion && isAdmin(sesion.rol);
+    const data = esAdmin ? parsed.data : Object.fromEntries(Object.entries(parsed.data).filter(([k]) => !(CAMPOS_COSTO_ENVIO as readonly string[]).includes(k)));
+    const envio = await db.envio.update({ where: { id }, data });
     console.info("[admin/envios/:id PATCH] guardado", {
       id,
       antes,
@@ -47,6 +51,7 @@ export async function PATCH(
         numeroContenedor: envio.numeroContenedor,
       },
     });
+    if (!esAdmin) return NextResponse.json({ ok: true });
     return NextResponse.json({ ok: true, envio });
   } catch (err) {
     console.error("[admin/envios/:id PATCH]", { id }, err);

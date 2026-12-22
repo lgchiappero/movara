@@ -2,13 +2,15 @@ import type { AcuerdoConDetalle } from "@/lib/cobranza/types";
 
 type AcuerdoConIncludes = {
   id: string;
-  unidadId: string;
+  unidadId: string | null;
   unidad: {
     numeroUnidad: string | null;
     modelo: string | null;
     estadoFabricacion: string;
     cliente: { id: string; nombre: string };
-  };
+  } | null;
+  envioId?: string | null;
+  envio?: { codigo: string | null; numeroPI: string | null } | null;
   tipo: string;
   concepto: string;
   descripcion: string | null;
@@ -34,11 +36,14 @@ export function serializeAcuerdo(a: AcuerdoConIncludes): AcuerdoConDetalle {
   return {
     id: a.id,
     unidadId: a.unidadId,
-    unidadNumero: a.unidad.numeroUnidad,
-    unidadModelo: a.unidad.modelo,
-    unidadEstado: a.unidad.estadoFabricacion,
-    clienteId: a.unidad.cliente.id,
-    clienteNombre: a.unidad.cliente.nombre,
+    envioId: a.envioId ?? null,
+    envioCodigo: a.envio ? (a.envio.codigo ?? (a.envio.numeroPI ? `PI ${a.envio.numeroPI}` : null)) : null,
+    unidadNumero: a.unidad?.numeroUnidad ?? null,
+    unidadModelo: a.unidad?.modelo ?? null,
+    unidadEstado: a.unidad?.estadoFabricacion ?? "",
+    // Un plan de envío no tiene cliente: es un pago a un proveedor.
+    clienteId: a.unidad?.cliente.id ?? "",
+    clienteNombre: a.unidad?.cliente.nombre ?? "",
     tipo: a.tipo,
     concepto: a.concepto,
     descripcion: a.descripcion,
@@ -68,4 +73,10 @@ export function serializeAcuerdo(a: AcuerdoConIncludes): AcuerdoConDetalle {
       registradoPor: m.registradoPor,
     })),
   };
+}
+
+/** Planes de una unidad (los de un envío no tienen unidad): para las vistas
+ * que agrupan por unidad. */
+export function esDeUnidad<T extends { unidadId: string | null }>(a: T): a is T & { unidadId: string } {
+  return a.unidadId !== null;
 }

@@ -18,6 +18,8 @@ import { resumenCobranzaPorUnidad, RESUMEN_COBRANZA_VACIO } from "@/lib/cobranza
 import { INDICADORES_UNIDAD, esIndicadorUnidad, whereIndicadorUnidad, type IndicadorUnidad } from "@/lib/indicadores/unidades";
 import { formatearSoloFecha } from "@/lib/fecha-ar";
 import type { Prisma } from "@prisma/client";
+import { getAdminUser } from "@/lib/admin/current-user";
+import { isAdmin } from "@/lib/admin/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -120,7 +122,12 @@ export default async function AdminUnidadesPage({
     return `/admin/unidades${qs ? `?${qs}` : ""}`;
   }
 
-  const resumenCobranzaMap = await resumenCobranzaPorUnidad(unidades.map((u) => u.id));
+  // Cobrado y último cobro (cobranza): solo administrador.
+  const sesion = await getAdminUser();
+  const esAdminLista = !!sesion && isAdmin(sesion.rol);
+  const resumenCobranzaMap = esAdminLista
+    ? await resumenCobranzaPorUnidad(unidades.map((u) => u.id))
+    : new Map<string, typeof RESUMEN_COBRANZA_VACIO>();
   const resumenDe = (id: string) => resumenCobranzaMap.get(id) ?? RESUMEN_COBRANZA_VACIO;
   const proximosPasos = new Map(
     unidades.map((u) => [
@@ -283,8 +290,8 @@ export default async function AdminUnidadesPage({
                 <th className="px-4 py-3 font-medium">Próximo paso</th>
                 <th className="px-4 py-3 font-medium">Destino</th>
                 <th className="px-4 py-3 font-medium">Precio cliente USD</th>
-                <th className="px-4 py-3 font-medium">Cobrado</th>
-                <th className="px-4 py-3 font-medium">Fecha último cobro</th>
+                {esAdminLista && <th className="px-4 py-3 font-medium">Cobrado</th>}
+                {esAdminLista && <th className="px-4 py-3 font-medium">Fecha último cobro</th>}
                 <th className="px-4 py-3 font-medium">Acciones</th>
               </tr>
             </thead>
@@ -324,15 +331,19 @@ export default async function AdminUnidadesPage({
                   <td className="px-4 py-3 text-stone-600">
                     {u.precioCliente != null ? `USD ${u.precioCliente.toLocaleString("es-AR")}` : "—"}
                   </td>
-                  <td className="px-4 py-3 text-stone-600 whitespace-nowrap">
-                    USD {resumenDe(u.id).cobradoUSD.toLocaleString("es-AR")}
-                  </td>
-                  <td className="px-4 py-3 text-stone-600 whitespace-nowrap">
-                    {(() => {
+                  {esAdminLista && (
+                    <td className="px-4 py-3 text-stone-600 whitespace-nowrap">
+                      USD {resumenDe(u.id).cobradoUSD.toLocaleString("es-AR")}
+                    </td>
+                  )}
+                  {esAdminLista && (
+                    <td className="px-4 py-3 text-stone-600 whitespace-nowrap">
+                      {(() => {
                         const f = resumenDe(u.id).ultimoCobroFecha;
                         return f ? formatearSoloFecha(f) : "—";
                       })()}
-                  </td>
+                    </td>
+                  )}
                   <td className="px-4 py-3">
                     <Link
                       href={`/admin/unidades/${u.id}`}

@@ -23,7 +23,11 @@ export type MovimientoDetalle = {
 
 export type AcuerdoConDetalle = {
   id: string;
-  unidadId: string;
+  /** Plan de una unidad; null si es un plan de un envío (ver envioId). */
+  unidadId: string | null;
+  /** Plan de un envío (pagos que cubren varias casas, ej. la PI de fábrica). */
+  envioId?: string | null;
+  envioCodigo?: string | null;
   unidadNumero: string | null;
   unidadModelo: string | null;
   unidadEstado: string;

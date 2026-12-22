@@ -272,6 +272,22 @@ describe("AdminDashboardPage", () => {
     expect(screen.getByText("Entregadas este mes").nextElementSibling?.textContent).toBe("9");
   });
 
+  it("vendedor: sin bloque Financiero ni alertas de cobros/pagos, y sin consultar planes ni costos", async () => {
+    mockGetAdminUser.mockResolvedValue({ id: "v1", nombre: "Vera", email: "v@x.com", rol: "vendedor" });
+    planesCobro = [planDb({ unidadId: "u1", tipo: "cobro", totalAcordado: 50000, cuotas: [{ importe: 50000, vencimiento: diaRelativo(-10) }] })];
+    planesPago = [planDb({ unidadId: "u1", tipo: "pago", totalAcordado: 20000, cuotas: [{ importe: 20000, vencimiento: diaRelativo(-10) }] })];
+    costos = [costoDb({ id: "c2", estado: "pendiente", fecha: diaRelativo(-5), importe: 300000, moneda: "ARS" })];
+    render(await AdminDashboardPage());
+    expect(screen.queryByText("💰 Financiero")).not.toBeInTheDocument();
+    expect(screen.queryByText("Por pagar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cobrado este mes")).not.toBeInTheDocument();
+    expect(screen.queryByText(/cuotas de\s+cobro vencidas/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/a\s+proveedores vencido/)).not.toBeInTheDocument();
+    expect(mockAcuerdoPagoFindMany).not.toHaveBeenCalled();
+    expect(mockCostoFindMany).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/50\.000|20\.000|300\.000/);
+  });
+
   it("KPI Financiero: mismas funciones que Cobranza y Pagos, cada moneda por separado", async () => {
     planesCobro = [
       // 50.000 acordados, 10.000 cobrados este mes y 5.000 el mes pasado.

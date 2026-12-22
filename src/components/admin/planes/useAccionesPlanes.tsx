@@ -36,9 +36,12 @@ async function borrar(url: string): Promise<{ ok: boolean; error?: string }> {
 export function useAccionesPlanes({
   tipo,
   unidades,
+  envio,
 }: {
   tipo: TipoAcuerdo;
   unidades: UnidadOpcion[];
+  /** Planes de un envío: el alta crea el plan del envío, sin unidad. */
+  envio?: { id: string; nombre: string };
 }): { acciones: AccionesPlanes; modales: React.ReactNode } {
   const router = useRouter();
   const [nuevoPlan, setNuevoPlan] = useState<{ unidadId?: string } | null>(null);
@@ -67,6 +70,7 @@ export function useAccionesPlanes({
           tipo={tipo}
           unidades={unidades}
           unidadIdInicial={nuevoPlan.unidadId}
+          envio={envio}
           onClose={() => setNuevoPlan(null)}
           onCreated={() => cerrarYRefrescar(() => setNuevoPlan(null))}
         />

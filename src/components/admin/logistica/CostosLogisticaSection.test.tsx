@@ -60,7 +60,7 @@ function renderSeccion(rol = "admin", costos = COSTOS) {
 describe("CostosLogisticaSection (en /admin/envios/[id])", () => {
   it("totales pagado y pendiente en USD y ARS", () => {
     renderSeccion();
-    expect(screen.getByRole("heading", { name: "Costos de logística internacional" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Costos del envío" })).toBeInTheDocument();
     const pagado = screen.getByText("Total pagado").parentElement!;
     expect(pagado).toHaveTextContent("USD 4.200");
     expect(pagado).toHaveTextContent("ARS 0");
@@ -84,7 +84,7 @@ describe("CostosLogisticaSection (en /admin/envios/[id])", () => {
 
   it("'+ Nuevo costo de logística' abre el modal con el envío fijo", async () => {
     const { user } = renderSeccion();
-    await user.click(screen.getByRole("button", { name: "+ Nuevo costo de logística" }));
+    await user.click(screen.getByRole("button", { name: "+ Nuevo costo" }));
     expect(screen.getByRole("heading", { name: "Nuevo costo de logística" })).toBeInTheDocument();
     expect(screen.getByText("PI-001 · MSCU1")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cerrar" }));
@@ -94,7 +94,7 @@ describe("CostosLogisticaSection (en /admin/envios/[id])", () => {
   it("guardar un costo nuevo refresca la página", async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, id: "c9" }), { status: 201 }));
     const { user } = renderSeccion();
-    await user.click(screen.getByRole("button", { name: "+ Nuevo costo de logística" }));
+    await user.click(screen.getByRole("button", { name: "+ Nuevo costo" }));
     await user.type(screen.getByLabelText("Importe total"), "10");
     await user.click(screen.getByRole("button", { name: "Registrar costo" }));
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());

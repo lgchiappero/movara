@@ -69,6 +69,8 @@ type DocumentUrls = {
 type Vendedor = { email: string; nombre: string };
 
 type Props = {
+  /** Solo administrador: costos internos, monto de la PI y gastos (el vendedor no los recibe). */
+  mostrarCostos?: boolean;
   id: string;
   numeroPedido: string | null;
   initial: Gestion;
@@ -84,7 +86,7 @@ function toNumberOrNull(value: string): number | null {
   return value.trim() === "" ? null : Number(value);
 }
 
-export default function GestionPedidoPanel({ id, numeroPedido, initial, documentUrls, vendedores }: Props) {
+export default function GestionPedidoPanel({ id, numeroPedido, initial, documentUrls, vendedores, mostrarCostos = true }: Props) {
   const router = useRouter();
   const [form, setForm] = useState({
     estadoPedido: initial.estadoPedido,
@@ -464,6 +466,7 @@ export default function GestionPedidoPanel({ id, numeroPedido, initial, document
               onChange={(e) => set("piProveedor", e.target.value)}
             />
           </label>
+          {mostrarCostos && (
           <label className="block space-y-1.5">
             <span className={labelClass}>Monto del PI (USD)</span>
             <input
@@ -474,6 +477,7 @@ export default function GestionPedidoPanel({ id, numeroPedido, initial, document
               onChange={(e) => set("montoPI", e.target.value)}
             />
           </label>
+          )}
         </div>
         <label className="block space-y-1.5">
           <span className={labelClass}>Fecha de pago del PI</span>
@@ -593,6 +597,7 @@ export default function GestionPedidoPanel({ id, numeroPedido, initial, document
           />
         </label>
 
+        {mostrarCostos && (
         <div className="grid grid-cols-3 gap-4">
           <label className="block space-y-1.5">
             <span className={labelClass}>Gastos despachante (USD)</span>
@@ -625,6 +630,7 @@ export default function GestionPedidoPanel({ id, numeroPedido, initial, document
             />
           </label>
         </div>
+        )}
       </div>
 
       {/* ─── Entrega e instalación ─────────────────────────── */}
@@ -633,6 +639,7 @@ export default function GestionPedidoPanel({ id, numeroPedido, initial, document
           Entrega e instalación
         </h2>
 
+        {mostrarCostos && (
         <div className="grid grid-cols-2 gap-4">
           <label className="block space-y-1.5">
             <span className={labelClass}>Costo grúa descarga (USD)</span>
@@ -655,6 +662,7 @@ export default function GestionPedidoPanel({ id, numeroPedido, initial, document
             />
           </label>
         </div>
+        )}
 
         <label className="block space-y-1.5">
           <span className={labelClass}>Fecha de instalación</span>
@@ -721,6 +729,7 @@ export default function GestionPedidoPanel({ id, numeroPedido, initial, document
         </div>
       </div>
 
+      {mostrarCostos && (
       <div className="rounded-2xl border border-[#F3C6C6] p-5 space-y-4" style={{ backgroundColor: "#fff0f0" }}>
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold uppercase tracking-widest text-red-700">
@@ -795,6 +804,7 @@ export default function GestionPedidoPanel({ id, numeroPedido, initial, document
           </label>
         </div>
       </div>
+      )}
 
       {error && <p className="text-xs text-red-600">{error}</p>}
 

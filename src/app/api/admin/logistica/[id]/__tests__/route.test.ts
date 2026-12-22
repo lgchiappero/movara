@@ -3,6 +3,7 @@
 // jsdom trae su propio File/FormData, distintos de los que usa
 // NextRequest.formData() — mismo criterio que los otros routes con upload.
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/lib/costos/envio-db", async () => ({ obtenerParametros: async () => (await import("@/lib/costos/parametros")).PARAMETROS_POR_DEFECTO }));
 
 const { mockGetAdminUser, mockFindUnique, mockDelete, mockTransaction, mockTx, mockPeriodoCerrado, mockUpload } = vi.hoisted(() => ({
   mockGetAdminUser: vi.fn(),
@@ -101,6 +102,12 @@ describe("PATCH /api/admin/logistica/[id]", () => {
         comprobanteUrl: null,
         notas: "Liquidación",
         prorrateado: true,
+        tipo: "derecho_importacion",
+        recuperable: false,
+        certeza: "real",
+        tipoCambio: null,
+        importeUSD: 90000 / 1742.63,
+        documentoId: null,
       },
     });
     expect(mockTx.prorrateoLogistica.deleteMany).toHaveBeenCalledWith({ where: { costoId: "c1" } });

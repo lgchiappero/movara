@@ -19,13 +19,22 @@ export const envioSchema = z.object({
   fechaArriboEstimado: dateOrNull,
   fechaArribo: dateOrNull,
 
-  costoPI: numberOrNull,
-  costoFlete: numberOrNull,
-  costoSeguro: numberOrNull,
-  costoAduana: numberOrNull,
-  costoOtrosInternacional: numberOrNull,
+  // Costos: solo los manda (y los guarda) un administrador.
+  costoPI: numberOrNull.optional(),
+  costoFlete: numberOrNull.optional(),
+  costoSeguro: numberOrNull.optional(),
+  costoAduana: numberOrNull.optional(),
+  costoOtrosInternacional: numberOrNull.optional(),
 
   notas: stringOrNull,
+  puertoDestino: stringOrNull.optional(),
+  naviera: stringOrNull.optional(),
+  depositoFiscal: stringOrNull.optional(),
+  diasTransito: z.union([z.number().int().min(0).max(365), z.null()]).optional(),
+  diasLibres: z.union([z.number().int().min(0).max(365), z.null()]).optional(),
 });
+
+/** Campos de costo del envío: un vendedor no los ve ni los cambia. */
+export const CAMPOS_COSTO_ENVIO = ["costoPI", "costoFlete", "costoSeguro", "costoAduana", "costoOtrosInternacional"] as const;
 
 export type EnvioInput = z.infer<typeof envioSchema>;

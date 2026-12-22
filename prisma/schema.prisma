@@ -397,6 +397,11 @@ model Envio {
   tipoContenedor   String? // "40HQ", "20GP"…
   numeroContenedor String?
   puertoOrigen     String? // "Tianjin"
+  puertoDestino    String? // "Zárate"
+  naviera          String? // "MSC"
+  depositoFiscal   String? // "Cruma"
+  diasTransito     Int? // aproximado
+  diasLibres       Int? // días libres de contenedor
 
   fechaEmbarque       DateTime?
   fechaArriboEstimado DateTime?
@@ -413,6 +418,7 @@ model Envio {
   unidades        Unidad[]
   documentos      DocumentoEnvio[]
   costosLogistica CostoLogistica[]
+  acuerdosPago    AcuerdoPago[]
 
   @@map("envios")
 }
@@ -483,13 +489,18 @@ model DocumentoEnvio {
   envioId String
   envio   Envio  @relation(fields: [envioId], references: [id])
 
-  seccion     String // "04_produccion" | "05_embarque" | "06_despacho"
-  nombre      String
-  descripcion String?
-  url         String
-  tipo        String? // mime type
+  seccion       String // "04_produccion" | "05_embarque" | "06_despacho"
+  nombre        String
+  descripcion   String?
+  url           String
+  tipo          String? // mime type
+  // pi | bl | despacho | factura | cotizacion | fotos | inspeccion | otro
+  // (src/lib/documentos/tipos.ts). Los financieros los ve solo el admin.
+  tipoDocumento String?
 
   subidoPor String
+
+  costos CostoLogistica[]
 
   @@map("documentos_envio")
 }
@@ -501,11 +512,12 @@ model DocumentoUnidad {
   unidadId String
   unidad   Unidad @relation(fields: [unidadId], references: [id])
 
-  seccion     String // "01_cliente" | "02_contrato" | "03_pagos" | "07_entrega" | "08_garantia" | "09_reclamos"
-  nombre      String
-  descripcion String?
-  url         String
-  tipo        String?
+  seccion       String // "01_cliente" | "02_contrato" | "03_pagos" | "07_entrega" | "08_garantia" | "09_reclamos"
+  nombre        String
+  descripcion   String?
+  url           String
+  tipo          String?
+  tipoDocumento String? // mismo catálogo que DocumentoEnvio.tipoDocumento
 
   subidoPor String
 
@@ -519,8 +531,13 @@ model AcuerdoPago {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  unidadId String
-  unidad   Unidad @relation(fields: [unidadId], references: [id], onDelete: Restrict)
+  // De una unidad (cobros y pagos de esa casa) o de un envío (pagos que
+  // cubren varias casas, ej. la PI de fábrica). Exactamente uno de los dos
+  // (lo controla un CHECK en la base).
+  unidadId String?
+  unidad   Unidad? @relation(fields: [unidadId], references: [id], onDelete: Restrict)
+  envioId  String?
+  envio    Envio?  @relation(fields: [envioId], references: [id], onDelete: Restrict)
 
   tipo          String // "cobro" | "pago"
   concepto      String // cobro: "venta" / pago: "fabrica"|"flete"|"aduana"|"despachante"|"transporte"|"grua"|"impuestos"|"otro"
@@ -535,6 +552,7 @@ model AcuerdoPago {
   notas         String?
   registradoPor String
 
+  @@index([envioId])
   @@map("acuerdos_pago")
 }
 
@@ -617,14 +635,24 @@ model CostoLogistica {
   envio   Envio  @relation(fields: [envioId], references: [id], onDelete: Restrict)
 
   concepto       String // "flete" | "seguro" | "aduana" | "despachante" | "portuarios" | "vep" | "otro"
+  // Tipo de costo (src/lib/costos/tipos.ts): fob_mercaderia, flete_maritimo,
+  // derecho_importacion, iva_servicios, instalacion… Null en costos viejos
+  // (se deduce del concepto).
+  tipo           String?
+  recuperable    Boolean         @default(false) // IVA y percepciones: crédito fiscal
+  certeza        String          @default("real") // estimado | cotizado | real
   descripcion    String?
   moneda         String // "USD" | "ARS"
   importe        Float
+  tipoCambio     Float? // ARS por USD, para pasar a USD
+  importeUSD     Float? // importe en USD (= importe si es USD)
+  documentoId    String? // documento de origen (PI, despacho, factura, cotización)
+  documento      DocumentoEnvio? @relation(fields: [documentoId], references: [id], onDelete: SetNull)
   fecha          DateTime // fecha de pago (o prevista, si está pendiente)
-  estado         String // "pagado" | "pendiente"
+  estado         String // "pagado" | "pendiente" | "no_aplica" (costo sin pago propio: se paga por un plan, o está cotizado)
   comprobanteUrl String?
   notas          String?
-  prorrateado    Boolean  @default(false)
+  prorrateado    Boolean         @default(false)
   registradoPor  String
 
   prorrateos ProrrateoLogistica[]
@@ -647,6 +675,38 @@ model ProrrateoLogistica {
   @@unique([costoId, unidadId])
   @@index([unidadId])
   @@map("prorrateos_logistica")
+}
+
+/// Parámetros de costos y precios (una sola fila, id "unico"), editables en
+/// /admin/costos. Tasas como fracción (0,105 = 10,5 %). Ver src/lib/costos.
+model ParametrosCostos {
+  id             String   @id @default("unico")
+  updatedAt      DateTime @updatedAt
+  actualizadoPor String?
+
+  ivaVenta       Float @default(0.105)
+  iibbVenta      Float @default(0.045)
+  margenObjetivo Float @default(0.35)
+
+  derechoImportacion  Float @default(0.126)
+  tasaEstadistica     Float @default(0.03)
+  ivaImportacion      Float @default(0.105)
+  ivaAdicional        Float @default(0.10)
+  percepcionGanancias Float @default(0.06)
+  percepcionIibb      Float @default(0.0275)
+
+  tipoCambioReferencia Float @default(1742.63) // ARS por USD, para costos en pesos sin TC propio
+
+  // Estimados (USD) cuando un tipo no tiene línea real ni cotizada:
+  // por envío (40HQ con 2 casas) y por unidad.
+  estimadosEnvio    Json
+  estimadosUnidad   Json
+  // Precio de lista base por modelo, USD con IVA (los extras suman su precio de lista).
+  precioBaseModelos Json
+  // Claves de los parámetros que todavía están "a confirmar".
+  aConfirmar        String[] @default([])
+
+  @@map("parametros_costos")
 }
 
 /// Rate limit compartido entre instancias de Vercel (el de memoria de

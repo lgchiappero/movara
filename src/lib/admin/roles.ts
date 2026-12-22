@@ -8,9 +8,16 @@ const ADMIN_ONLY_PREFIXES = [
   "/admin/contenido",
   "/admin/modelos",
   "/admin/configuracion",
+  // Datos financieros: costos, pagos, cobranza, rentabilidad y parámetros.
+  "/admin/pagos",
+  "/admin/cobranza",
+  "/admin/costos",
 ];
 const ADMIN_ONLY_API_PREFIXES = [
   "/api/admin/usuarios",
+  "/api/admin/logistica",
+  "/api/admin/cobranza",
+  "/api/admin/costos",
 ];
 
 /** True si `pathname` es exactamente `prefix` o un subpath de `prefix`.

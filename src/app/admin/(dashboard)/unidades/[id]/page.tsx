@@ -23,6 +23,12 @@ import FichaCasaForm from "@/components/admin/casa/FichaCasaForm";
 import UsarConfiguracionPedido from "@/components/admin/casa/UsarConfiguracionPedido";
 import { leerFicha } from "@/lib/casa/ficha";
 import { COLOR_ESTADO_COMERCIAL, etiquetaEstadoComercial, leerMateriales, type EstadoComercial } from "@/lib/casa/configuracion";
+import CostoPrecioTabla from "@/components/admin/costos/CostoPrecioTabla";
+import { costosDelEnvio, obtenerParametros } from "@/lib/costos/envio-db";
+import { precioListaCasa } from "@/lib/costos/precio-lista";
+import { formatearUsd } from "@/lib/envios/costos-envio";
+import { configuracionDeUnidad } from "@/lib/casa/configuracion";
+import { puedeVerDocumento, tiposDocumentoPermitidos } from "@/lib/documentos/tipos";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +78,10 @@ export default async function UnidadDetailPage({
       }
     : null;
 
+  // Rol primero: los documentos financieros, los pagos y los costos ni se
+  // consultan ni se firman para un vendedor.
+  const session = await getAdminUser();
+  const esAdminUnidad = !!session && isAdmin(session.rol);
   const [clientes, envios, documentosUnidadConUrl, documentosEnvioConUrl, acuerdosRaw] = await Promise.all([
     db.cliente.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     db.envio.findMany({
@@ -90,11 +100,12 @@ export default async function UnidadDetailPage({
       },
     }),
     Promise.all(
-      unidad.documentos.map(async (d): Promise<DocumentoSeccionConUrl> => ({
+      unidad.documentos.filter((d) => puedeVerDocumento(esAdminUnidad, "unidad", d)).map(async (d): Promise<DocumentoSeccionConUrl> => ({
         id: d.id,
         seccion: d.seccion,
         nombre: d.nombre,
         descripcion: d.descripcion,
+        tipoDocumento: d.tipoDocumento,
         subidoPor: d.subidoPor,
         createdAt: d.createdAt.toISOString(),
         signedUrl: await getSignedUrl(BUCKET_MOVARA, d.url),
@@ -106,7 +117,7 @@ export default async function UnidadDetailPage({
     ),
     unidad.envio
       ? Promise.all(
-          unidad.envio.documentos.map(async (d): Promise<DocumentoSeccionConUrl> => ({
+          unidad.envio.documentos.filter((d) => puedeVerDocumento(esAdminUnidad, "envio", d)).map(async (d): Promise<DocumentoSeccionConUrl> => ({
             id: d.id,
             seccion: d.seccion,
             nombre: d.nombre,
@@ -118,7 +129,8 @@ export default async function UnidadDetailPage({
         )
       : Promise.resolve([]),
     db.acuerdoPago.findMany({
-      where: { unidadId: id },
+      // Cobros y pagos: solo administrador (al vendedor no se le consultan).
+      where: esAdminUnidad ? { unidadId: id } : { id: "__ninguno__" },
       include: {
         unidad: {
           select: {
@@ -136,7 +148,14 @@ export default async function UnidadDetailPage({
   ]);
 
   const acuerdos = await conComprobantesFirmados(acuerdosRaw.map(serializeAcuerdo));
-  const session = await getAdminUser();
+  const parametrosCosto = await obtenerParametros(db);
+  const precioLista = precioListaCasa({ modelo: unidad.modelo, ...configuracionDeUnidad(unidad) }, parametrosCosto);
+  // Costos y precios mínimos: solo administrador (al vendedor no se le calculan).
+  const costosEnvio = esAdminUnidad && unidad.envioId ? await costosDelEnvio(db, unidad.envioId) : null;
+  const resultadoCosto = costosEnvio?.resultado.unidades.find((r) => r.unidadId === id) ?? null;
+  const filaCosto = resultadoCosto
+    ? { resultado: resultadoCosto, nombre: unidad.numeroUnidad ?? "Esta casa", precioLista: costosEnvio!.preciosLista.get(id) ?? null }
+    : null;
 
   // Primer cobro y primer pago a fábrica, desde los movimientos reales de
   // los acuerdos de esta unidad (misma lógica que las grillas).
@@ -218,15 +237,40 @@ export default async function UnidadDetailPage({
         }}
       />
 
+      <section className="bg-white rounded-2xl border border-[#E5E5E5] p-5 space-y-2" aria-label="Precio de la casa">
+        <h2 className="text-sm font-bold uppercase tracking-widest text-sage-600">Precio</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+          <div className="rounded-xl bg-[#F4F4F4] p-3">
+            <p className="text-xs text-stone-500">Precio de lista (con IVA)</p>
+            <p className="text-lg font-bold text-[#2F2F2F]" data-testid="precio-lista">{precioLista.total != null ? formatearUsd(precioLista.total) : "—"}</p>
+            {precioLista.extras.length > 0 && (
+              <p className="text-xs text-stone-500">
+                Base {precioLista.base != null ? formatearUsd(precioLista.base) : "—"} + {precioLista.extras.map((e) => `${e.nombre} ${formatearUsd(e.precio)}`).join(" + ")}
+              </p>
+            )}
+          </div>
+          <div className="rounded-xl bg-[#F4F4F4] p-3">
+            <p className="text-xs text-stone-500">Precio pactado con el cliente</p>
+            <p className="text-lg font-bold text-[#2F2F2F]">{unidad.precioCliente != null ? formatearUsd(unidad.precioCliente) : "—"}</p>
+          </div>
+        </div>
+      </section>
+
+      {esAdminUnidad && filaCosto && <CostoPrecioTabla titulo="Costo y precio de esta casa" filas={[filaCosto]} />}
+      {esAdminUnidad && !unidad.envioId && (
+        <p className="text-sm text-stone-500">El costo de la casa se calcula con los costos de su envío: asignala a un envío para verlo.</p>
+      )}
+
       <UsarConfiguracionPedido unidadId={id} clientes={clientes} />
 
       <UnidadDetailForm
+        mostrarCostos={esAdminUnidad}
         id={id}
         clientes={clientes}
         envios={envios.map((e) => ({
           id: e.id,
           codigo: e.codigo,
-          costoLogisticoPorUnidad: costoLogisticoPorUnidad(e, e._count.unidades),
+          costoLogisticoPorUnidad: esAdminUnidad ? costoLogisticoPorUnidad(e, e._count.unidades) : null,
           numeroPI: e.numeroPI,
           numeroContenedor: e.numeroContenedor,
           fechaArriboEstimado: e.fechaArriboEstimado?.toISOString() ?? null,
@@ -243,8 +287,8 @@ export default async function UnidadDetailPage({
           provinciaDestino: unidad.provinciaDestino,
           localidadDestino: unidad.localidadDestino,
           direccionEntrega: unidad.direccionEntrega,
-          costoTransporteNacional: unidad.costoTransporteNacional,
-          costoGrua: unidad.costoGrua,
+          costoTransporteNacional: esAdminUnidad ? unidad.costoTransporteNacional : null,
+          costoGrua: esAdminUnidad ? unidad.costoGrua : null,
           fechaEntregaEstimada: unidad.fechaEntregaEstimada?.toISOString() ?? null,
           fechaEntrega: unidad.fechaEntrega?.toISOString() ?? null,
           garantiaActivada: unidad.garantiaActivada,
@@ -264,9 +308,10 @@ export default async function UnidadDetailPage({
         <DocumentosPorSeccion
           uploadUrl={`/api/admin/unidades/${id}/documentos`}
           subida={{ destino: "unidades", entidadId: id }}
-          secciones={SECCIONES_UNIDAD}
+          secciones={esAdminUnidad ? SECCIONES_UNIDAD : SECCIONES_UNIDAD.filter((s) => puedeVerDocumento(false, "unidad", { tipoDocumento: null, seccion: s.key }))}
           documentos={documentosUnidadConUrl}
-          puedeEliminar={!!session && isAdmin(session.rol)}
+          puedeEliminar={esAdminUnidad}
+          tiposDocumento={tiposDocumentoPermitidos(esAdminUnidad, "unidad")}
         />
       </div>
 
@@ -327,7 +372,7 @@ export default async function UnidadDetailPage({
         )}
       </div>
 
-      {(["cobro", "pago"] as const).map((tipo) => (
+      {esAdminUnidad && (["cobro", "pago"] as const).map((tipo) => (
         <PlanesUnidadSection
           key={tipo}
           tipo={tipo}

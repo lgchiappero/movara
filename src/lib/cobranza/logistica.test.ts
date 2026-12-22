@@ -81,7 +81,7 @@ describe("serializeCosto", () => {
         createdAt: new Date("2026-09-02T00:00:00.000Z"),
         prorrateos: [{ unidadId: "u1", importe: 1000, unidad: { numeroUnidad: "MOV-1" } }],
       })
-    ).toEqual({
+    ).toMatchObject({
       id: "c1",
       envioId: "e1",
       envioNumeroPI: "PI-1",

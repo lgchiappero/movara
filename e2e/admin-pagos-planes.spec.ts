@@ -151,10 +151,11 @@ test.describe("Pagos — por unidad y logística internacional", () => {
     // ── Envío: nuevo costo, prorrateado entre las 2 unidades ────────────
     await page.goto(`/admin/envios/${envioId}`);
     const seccion = page.locator("#logistica");
-    await seccion.getByRole("button", { name: "+ Nuevo costo de logística" }).click();
+    await seccion.getByRole("button", { name: "+ Nuevo costo" }).click();
+    await page.getByLabel("Tipo de costo").selectOption("flete_maritimo");
     await page.getByLabel("Importe total").fill("4200");
     await page.getByLabel("Fecha de pago").fill(hoy);
-    await page.getByLabel(/Prorratear entre unidades del envío/).check();
+    await page.getByLabel("Reparto entre las casas").selectOption("iguales");
     await expect(page.getByText("USD 4.200 ÷ 2 unidades = USD 2.100 c/u")).toBeVisible();
     await page.getByRole("button", { name: "Registrar costo" }).click();
     await expect(page.getByText("Costo de logística registrado")).toBeVisible();

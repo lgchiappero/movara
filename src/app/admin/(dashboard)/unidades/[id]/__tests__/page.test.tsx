@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/lib/costos/envio-db", async () => ({ obtenerParametros: async () => (await import("@/lib/costos/parametros")).PARAMETROS_POR_DEFECTO, costosDelEnvio: async () => null }));
+vi.mock("@/components/admin/costos/CostoPrecioTabla", () => ({ default: ({ titulo }: { titulo?: string }) => <div>CostoPrecioTabla {titulo}</div> }));
 vi.mock("@/components/admin/casa/FichaCasaForm", () => ({ default: ({ modo }: { modo: string }) => <div>FichaCasaForm {modo}</div> }));
 vi.mock("@/components/admin/casa/UsarConfiguracionPedido", () => ({ default: () => <div>UsarConfiguracionPedido</div> }));
 import { render, screen } from "@testing-library/react";
@@ -39,19 +41,27 @@ vi.mock("next/link", () => ({
   ),
 }));
 vi.mock("@/lib/admin/storage", () => ({ getSignedUrl: mockGetSignedUrl, BUCKET_MOVARA: "documentos-movara" }));
-vi.mock("@/components/admin/UnidadDetailForm", () => ({ default: () => <div>UnidadDetailForm</div> }));
+vi.mock("@/components/admin/UnidadDetailForm", () => ({
+  default: ({ mostrarCostos, initial }: { mostrarCostos?: boolean; initial: { costoTransporteNacional: number | null; costoGrua: number | null } }) => (
+    <div>
+      UnidadDetailForm{mostrarCostos === false ? ` sin-costos transporte=${initial.costoTransporteNacional ?? "null"} grua=${initial.costoGrua ?? "null"}` : ""}
+    </div>
+  ),
+}));
 vi.mock("@/components/admin/DocumentosPorSeccion", () => ({
   default: ({
     uploadUrl,
     documentos,
     puedeEliminar,
+    secciones,
   }: {
+    secciones?: { key: string }[];
     uploadUrl: string;
     documentos: { nombre: string; noEliminable?: string | null }[];
     puedeEliminar?: boolean;
   }) => (
     <div>
-      {uploadUrl} — {documentos.length} docs{puedeEliminar ? " (puede eliminar)" : ""}
+      {uploadUrl} — {documentos.length} docs{puedeEliminar ? " (puede eliminar)" : ""} secciones={(secciones ?? []).map((x) => x.key).join(",")}
       {documentos.map((d) => (d.noEliminable ? <p key={d.nombre}>{`${d.nombre}: ${d.noEliminable}`}</p> : null))}
     </div>
   ),
@@ -361,11 +371,12 @@ describe("UnidadDetailPage", () => {
 
   it("pasa la lista de envíos disponibles (serializados) al formulario de detalle", async () => {
     mockFindManyEnvio.mockResolvedValueOnce([
-      { id: "e1", numeroPI: "PI-001", numeroContenedor: "CONT-1", fechaArriboEstimado: new Date("2026-06-01T00:00:00.000Z") },
+      { id: "e1", numeroPI: "PI-001", numeroContenedor: "CONT-1", fechaArriboEstimado: new Date("2026-06-01T00:00:00.000Z"), _count: { unidades: 2 } },
     ]);
     mockFindUnique.mockResolvedValueOnce(UNIDAD_BASE);
     // No debería tirar al serializar fechaArriboEstimado a ISO string.
-    expect(async () => render(await UnidadDetailPage({ params: Promise.resolve({ id: "u1" }) }))).not.toThrow();
+    render(await UnidadDetailPage({ params: Promise.resolve({ id: "u1" }) }));
+    expect(screen.getByText(/UnidadDetailForm/)).toBeInTheDocument();
   });
 
   it("sin envío asignado: muestra el mensaje explicativo y no consulta documentos del envío", async () => {
@@ -425,7 +436,7 @@ describe("UnidadDetailPage", () => {
       ],
     });
     render(await UnidadDetailPage({ params: Promise.resolve({ id: "u1" }) }));
-    expect(screen.getByText("/api/admin/unidades/u1/documentos — 1 docs (puede eliminar)")).toBeInTheDocument();
+    expect(screen.getByText(/\/api\/admin\/unidades\/u1\/documentos — 1 docs \(puede eliminar\)/)).toBeInTheDocument();
   });
 
   it("consulta los acuerdos de la unidad y separa la sección Cobranza (cobro) de la sección Pagos (pago)", async () => {
@@ -507,7 +518,7 @@ describe("UnidadDetailPage", () => {
       recibos: [recibo],
     });
     render(await UnidadDetailPage({ params: Promise.resolve({ id: "u1" }) }));
-    expect(screen.getByText("/api/admin/unidades/u1/documentos — 2 docs (puede eliminar)")).toBeInTheDocument();
+    expect(screen.getByText(/\/api\/admin\/unidades\/u1\/documentos — 2 docs \(puede eliminar\)/)).toBeInTheDocument();
     expect(screen.getByText("recibo.pdf: Recibo REC-2026-004 confirmado — no se puede eliminar")).toBeInTheDocument();
     expect(screen.queryByText(/acta\.pdf:/)).not.toBeInTheDocument();
 
@@ -562,5 +573,49 @@ describe("UnidadDetailPage", () => {
     mockFindUnique.mockResolvedValueOnce(UNIDAD_BASE);
     render(await UnidadDetailPage({ params: Promise.resolve({ id: "u1" }) }));
     expect(screen.getByText(/LogisticaUnidadReferencia unidad=u1 envio=none costos=none/)).toBeInTheDocument();
+  });
+
+  it("vendedor: ve precio de lista y pactado, pero no cobranza, pagos, costos ni documentos financieros", async () => {
+    mockGetAdminUser.mockResolvedValueOnce({ id: "v1", nombre: "Vera", email: "v@x.com", rol: "vendedor" });
+    mockFindUnique.mockResolvedValueOnce({
+      ...UNIDAD_BASE,
+      modelo: "Flex 38",
+      precioCliente: 26390,
+      costoTransporteNacional: 1600,
+      costoGrua: 450,
+      documentos: [
+        { id: "du1", seccion: "02_contrato", tipoDocumento: null, nombre: "contrato.pdf", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "u/contrato.pdf" },
+        { id: "du2", seccion: "03_pagos", tipoDocumento: null, nombre: "transferencia.pdf", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "u/transf.pdf" },
+        { id: "du3", seccion: "02_contrato", tipoDocumento: "factura", nombre: "factura.pdf", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "u/factura.pdf" },
+      ],
+      envio: {
+        id: "e1",
+        numeroPI: "26103001",
+        costosLogistica: [],
+        documentos: [
+          { id: "d1", seccion: "04_produccion", tipoDocumento: "pi", nombre: "pi-heshi.pdf", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "envios/e1/pi.pdf" },
+          { id: "d2", seccion: "04_produccion", tipoDocumento: "fotos", nombre: "fotos-fabrica.jpg", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "envios/e1/fotos.jpg" },
+        ],
+      },
+    });
+    mockGetSignedUrl.mockResolvedValue("https://signed/x");
+    render(await UnidadDetailPage({ params: Promise.resolve({ id: "u1" }) }));
+    // Precio: lista (parámetro Flex 38 = 26.000) y pactado.
+    expect(document.body.textContent).toMatch(/26\.390/);
+    expect(document.body.textContent).toMatch(/26\.000/);
+    // Nada de cobranza, pagos, logística ni costos.
+    expect(mockFindManyAcuerdo).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "__ninguno__" } }));
+    expect(screen.queryByText(/PlanesUnidadSection/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/LogisticaUnidadReferencia/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/CostoPrecioTabla/)).not.toBeInTheDocument();
+    expect(screen.getByText(/UnidadDetailForm/)).toHaveTextContent("sin-costos transporte=null grua=null");
+    // Documentos: solo el contrato (unidad) y las fotos (envío); los otros ni se firman.
+    expect(screen.getByText(/\/api\/admin\/unidades\/u1\/documentos/)).toHaveTextContent("1 docs");
+    expect(screen.getByText(/\/api\/admin\/unidades\/u1\/documentos/).textContent).not.toMatch(/03_pagos/);
+    expect(screen.getByText(/\/api\/admin\/unidades\/u1\/documentos/).textContent).toMatch(/02_contrato/);
+    expect(screen.getByText("fotos-fabrica.jpg")).toBeInTheDocument();
+    expect(screen.queryByText("pi-heshi.pdf")).not.toBeInTheDocument();
+    const firmados = mockGetSignedUrl.mock.calls.map((c) => c[1]);
+    expect(firmados.sort()).toEqual(["envios/e1/fotos.jpg", "u/contrato.pdf"]);
   });
 });

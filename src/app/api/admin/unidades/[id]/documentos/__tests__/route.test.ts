@@ -114,6 +114,7 @@ describe("POST /api/admin/unidades/[id]/documentos", () => {
         descripcion: null,
         url: "unidades/u1/dni.pdf",
         tipo: "application/pdf",
+        tipoDocumento: null,
         subidoPor: SESSION.email,
       },
     });
@@ -135,5 +136,20 @@ describe("POST /api/admin/unidades/[id]/documentos", () => {
     });
     const res = await POST(req, { params: Promise.resolve({ id: "u1" }) });
     expect(res.status).toBe(400);
+  });
+
+  describe("tipo de documento y permisos (vendedor)", () => {
+    const ctx = { params: Promise.resolve({ id: "u1" }) };
+    it("vendedor: carpeta 03 de pagos o documento financiero → 403; contrato o fotos, sí", async () => {
+      mockGetAdminUser.mockResolvedValue({ id: "v1", nombre: "Vera", email: "vera@movara.com.ar", rol: "vendedor" });
+      const pagos = await POST(makeFormRequest({ file: pdfFile(), seccion: "03_pagos" }), ctx);
+      expect(pagos.status).toBe(403);
+      const factura = await POST(makeFormRequest({ file: pdfFile(), seccion: "02_contrato", tipoDocumento: "factura" }), ctx);
+      expect(factura.status).toBe(403);
+      expect(mockCreate).not.toHaveBeenCalled();
+      mockCreate.mockResolvedValue({ id: "d3" });
+      expect((await POST(makeFormRequest({ file: pdfFile(), seccion: "02_contrato" }), ctx)).status).toBe(201);
+      expect((await POST(makeFormRequest({ file: pdfFile(), seccion: "07_entrega", tipoDocumento: "fotos" }), ctx)).status).toBe(201);
+    });
   });
 });

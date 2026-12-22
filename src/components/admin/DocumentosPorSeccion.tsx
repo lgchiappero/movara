@@ -9,6 +9,7 @@ import { useSubidaArchivos } from "@/components/admin/ui/useSubidaArchivos";
 import type { SeccionInfo } from "@/lib/envios/constantes";
 import EliminarDocumentoButton from "@/components/admin/EliminarDocumentoButton";
 import { formatearFechaAR } from "@/lib/fecha-ar";
+import { ETIQUETA_TIPO_DOCUMENTO, esTipoDocumento, type TipoDocumento } from "@/lib/documentos/tipos";
 
 export type DocumentoSeccionConUrl = {
   id: string;
@@ -18,6 +19,8 @@ export type DocumentoSeccionConUrl = {
   subidoPor: string;
   createdAt: string;
   signedUrl: string | null;
+  /** PI, BL, despacho, factura, cotización, fotos, inspección u otro. */
+  tipoDocumento?: string | null;
   /** Motivo por el que no se puede eliminar (ej. Recibo en Conformidad confirmado). */
   noEliminable?: string | null;
 };
@@ -28,6 +31,8 @@ export default function DocumentosPorSeccion({
   secciones,
   documentos,
   puedeEliminar = false,
+  tiposDocumento,
+  tipoObligatorio = false,
 }: {
   uploadUrl: string;
   /** Destino de la subida directa a Storage (archivos de más de 4,5 MB). */
@@ -36,6 +41,10 @@ export default function DocumentosPorSeccion({
   documentos: DocumentoSeccionConUrl[];
   /** Solo rol admin: muestra "Eliminar" en cada documento. */
   puedeEliminar?: boolean;
+  /** Tipos que se pueden elegir al subir (según el rol). Sin esto no se pide tipo. */
+  tiposDocumento?: TipoDocumento[];
+  /** Sin la opción "Sin tipo" (vendedor en un envío: solo fotos o inspecciones). */
+  tipoObligatorio?: boolean;
 }) {
   const porSeccion = new Map<string, DocumentoSeccionConUrl[]>();
   for (const d of documentos) {
@@ -46,7 +55,16 @@ export default function DocumentosPorSeccion({
   return (
     <div className="space-y-4">
       {secciones.map((s) => (
-        <SeccionCard key={s.key} seccion={s} documentos={porSeccion.get(s.key) ?? []} uploadUrl={uploadUrl} subida={subida} puedeEliminar={puedeEliminar} />
+        <SeccionCard
+          key={s.key}
+          seccion={s}
+          documentos={porSeccion.get(s.key) ?? []}
+          uploadUrl={uploadUrl}
+          subida={subida}
+          puedeEliminar={puedeEliminar}
+          tiposDocumento={tiposDocumento}
+          tipoObligatorio={tipoObligatorio}
+        />
       ))}
     </div>
   );
@@ -58,16 +76,21 @@ function SeccionCard({
   uploadUrl,
   subida,
   puedeEliminar,
+  tiposDocumento,
+  tipoObligatorio,
 }: {
   seccion: SeccionInfo;
   documentos: DocumentoSeccionConUrl[];
   uploadUrl: string;
   subida: { destino: "envios" | "unidades"; entidadId: string };
   puedeEliminar: boolean;
+  tiposDocumento?: TipoDocumento[];
+  tipoObligatorio: boolean;
 }) {
   const router = useRouter();
   const archivo = useSubidaArchivos();
   const [descripcion, setDescripcion] = useState("");
+  const [tipoDocumento, setTipoDocumento] = useState<string>(tipoObligatorio ? (tiposDocumento?.[0] ?? "") : "");
   const [error, setError] = useState<string | null>(null);
 
   async function handleUpload(e: React.FormEvent) {
@@ -84,6 +107,7 @@ function SeccionCard({
       const form = new FormData();
       form.append("seccion", seccion.key);
       if (descripcion.trim()) form.append("descripcion", descripcion.trim());
+      if (tiposDocumento?.length && tipoDocumento) form.append("tipoDocumento", tipoDocumento);
       const res = await enviarFormularioConArchivos({
         url: uploadUrl,
         form,
@@ -121,7 +145,14 @@ function SeccionCard({
               className="flex items-center justify-between gap-3 text-sm py-1.5 border-b border-[#F5F5F5] last:border-0"
             >
               <div className="min-w-0">
-                <p className="font-medium text-[#2F2F2F] break-words [overflow-wrap:anywhere]">{d.nombre}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium text-[#2F2F2F] break-words [overflow-wrap:anywhere]">{d.nombre}</p>
+                  {esTipoDocumento(d.tipoDocumento) && (
+                    <span className="px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 text-[11px] font-bold">
+                      {ETIQUETA_TIPO_DOCUMENTO[d.tipoDocumento]}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-stone-400">
                   {formatearFechaAR(d.createdAt)} · {d.subidoPor}
                   {d.descripcion ? ` · ${d.descripcion}` : ""}
@@ -153,6 +184,22 @@ function SeccionCard({
         <FileUpload label="Agregar documento" tipos={TIPOS_MOVARA} compacto {...archivo.campo} />
         {archivo.archivos.length > 0 && (
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+            {tiposDocumento && tiposDocumento.length > 0 && (
+              <select
+                className="text-sm rounded-lg border border-[#E5E5E5] px-3 py-2"
+                aria-label="Tipo de documento"
+                value={tipoDocumento}
+                disabled={archivo.subiendo}
+                onChange={(e) => setTipoDocumento(e.target.value)}
+              >
+                {!tipoObligatorio && <option value="">Sin tipo</option>}
+                {tiposDocumento.map((t) => (
+                  <option key={t} value={t}>
+                    {ETIQUETA_TIPO_DOCUMENTO[t]}
+                  </option>
+                ))}
+              </select>
+            )}
             {seccion.permiteDescripcion && (
               <input
                 className="text-sm rounded-lg border border-[#E5E5E5] px-3 py-2 flex-1 min-w-0"
