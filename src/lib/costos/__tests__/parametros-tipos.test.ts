@@ -67,3 +67,29 @@ describe("precio de lista", () => {
     expect(precioListaCasa({ modelo: null, materiales: {}, upgrades: [] }, P)).toMatchObject({ base: null, total: null });
   });
 });
+
+describe("tipo de cambio de referencia: valor, fecha y fuente", () => {
+  it("por defecto: BNA venta oficial 1.645 del 17/12/2026", async () => {
+    const { PARAMETROS_POR_DEFECTO: d, textoTipoCambio } = await import("../parametros");
+    expect(d).toMatchObject({ tipoCambioReferencia: 1645, tipoCambioFecha: "2026-12-17", tipoCambioFuente: "BNA venta oficial (cierre)" });
+    expect(textoTipoCambio(d)).toBe("USD 1 = $ 1.645 · BNA venta oficial (cierre) · 17/12/2026");
+    expect(textoTipoCambio({ tipoCambioReferencia: 1500.5, tipoCambioFecha: null, tipoCambioFuente: null })).toBe("USD 1 = $ 1.500,5 · sin fecha");
+  });
+  it("leer la fila: Date a medianoche UTC → YYYY-MM-DD; sin fecha o fuente guardadas quedan null (no se inventan)", async () => {
+    const { leerParametros, PARAMETROS_POR_DEFECTO: d } = await import("../parametros");
+    expect(leerParametros({ ...d, tipoCambioFecha: new Date("2026-12-17T00:00:00Z") }).tipoCambioFecha).toBe("2026-12-17");
+    expect(leerParametros({ ...d, tipoCambioFecha: "2026-12-18T00:00:00.000Z" }).tipoCambioFecha).toBe("2026-12-18");
+    const sin = leerParametros({ ivaVenta: 0.105, tipoCambioFecha: null, tipoCambioFuente: "" });
+    expect(sin.tipoCambioFecha).toBeNull();
+    expect(sin.tipoCambioFuente).toBeNull();
+    expect(leerParametros({ tipoCambioFecha: new Date("x") }).tipoCambioFecha).toBeNull();
+    expect(leerParametros(null).tipoCambioFecha).toBe("2026-12-17");
+  });
+  it("schema: fecha YYYY-MM-DD válida o null; fuente vacía = null", async () => {
+    const { parametrosSchema, PARAMETROS_POR_DEFECTO: d } = await import("../parametros");
+    expect(parametrosSchema.parse({ ...d, tipoCambioFuente: "  " }).tipoCambioFuente).toBeNull();
+    expect(parametrosSchema.parse({ ...d, tipoCambioFecha: null }).tipoCambioFecha).toBeNull();
+    expect(parametrosSchema.safeParse({ ...d, tipoCambioFecha: "17/12/2026" }).success).toBe(false);
+    expect(parametrosSchema.safeParse({ ...d, tipoCambioFecha: "2026-13-45" }).success).toBe(false);
+  });
+});

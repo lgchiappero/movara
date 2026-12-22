@@ -32,7 +32,7 @@ test.describe("Costos y pagos del envío (ENV-002) y permisos del vendedor", () 
     if (clienteId) await page.request.delete(`/api/admin/clientes/${clienteId}`);
   });
 
-  test("admin: no recuperable ≈ 16.144 y ganancia ≈ 6.663 por casa, pagado 15.200; vendedor: solo precios", async ({ page }) => {
+  test("admin: no recuperable ≈ 16.192 y ganancia ≈ 6.616 por casa, pagado 15.200; vendedor: solo precios", async ({ page }) => {
     test.setTimeout(120_000);
     await loginAsAdmin(page);
     const sufijo = Date.now();
@@ -136,8 +136,8 @@ test.describe("Costos y pagos del envío (ENV-002) y permisos del vendedor", () 
     await expect(tabla.getByText("Solo administrador")).toBeVisible();
     for (const id of unidades) {
       const fila = tabla.getByTestId(`costo-${id}`);
-      await expect(fila.getByTestId("no-recuperable")).toHaveText("USD 16.144");
-      await expect(fila.getByTestId("ganancia-lista")).toContainText(/USD 6\.66[34]/);
+      await expect(fila.getByTestId("no-recuperable")).toHaveText("USD 16.192");
+      await expect(fila.getByTestId("ganancia-lista")).toContainText(/USD 6\.61[56]/);
       await expect(fila).toContainText("USD 26.390");
     }
     const pagosEnvio = page.getByRole("region", { name: "Pagos del envío" });
@@ -154,7 +154,7 @@ test.describe("Costos y pagos del envío (ENV-002) y permisos del vendedor", () 
     await expect(page.getByText("Costos del envío")).toHaveCount(0);
     await expect(page.getByText("PI Heshi.pdf")).toHaveCount(0);
     await expect(page.getByText("Gemmia CMI-0042.pdf")).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText("16.144");
+    await expect(page.locator("body")).not.toContainText("16.192");
 
     await page.goto(`/admin/unidades/${u1}`);
     await expect(page.getByTestId("precio-lista")).toHaveText("USD 26.390,00");

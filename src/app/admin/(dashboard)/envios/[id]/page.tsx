@@ -19,6 +19,7 @@ import { costosDelEnvio } from "@/lib/costos/envio-db";
 import { serializeAcuerdo } from "@/lib/cobranza/serialize";
 import CostoPrecioTabla from "@/components/admin/costos/CostoPrecioTabla";
 import PagosEnvioSection from "@/components/admin/costos/PagosEnvioSection";
+import { textoTipoCambio } from "@/lib/costos/parametros";
 
 export const dynamic = "force-dynamic";
 
@@ -191,6 +192,7 @@ export default async function EnvioDetailPage({
             nombre: nombreUnidad(unidadPorId.get(r.unidadId)!),
             precioLista: costos.preciosLista.get(r.unidadId) ?? null,
           }))}
+          tipoCambio={textoTipoCambio(costos.parametros)}
         />
       )}
 

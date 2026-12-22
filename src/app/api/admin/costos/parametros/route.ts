@@ -28,7 +28,12 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Datos inválidos", details: parsed.error.issues }, { status: 400 });
   }
   try {
-    const data = { ...parsed.data, actualizadoPor: r.sesion.email };
+    const { tipoCambioFecha, ...resto } = parsed.data;
+    const data = {
+      ...resto,
+      tipoCambioFecha: tipoCambioFecha ? new Date(`${tipoCambioFecha}T00:00:00.000Z`) : null,
+      actualizadoPor: r.sesion.email,
+    };
     await db.parametrosCostos.upsert({ where: { id: "unico" }, create: { id: "unico", ...data }, update: data });
     return NextResponse.json({ ok: true });
   } catch (err) {

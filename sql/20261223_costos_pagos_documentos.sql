@@ -10,10 +10,14 @@
 --                      tienen unidad, así que cumplen el CHECK.
 --   costos_logistica:  tipo, recuperable, certeza (estimado | cotizado | real),
 --                      tipoCambio, importeUSD y documentoId (documento de origen).
---   parametros_costos: tabla nueva de una fila con las tasas, los estimados y
---                      el precio de lista base, con los valores por defecto.
+--   parametros_costos: tabla nueva de una fila con las tasas, los estimados,
+--                      el precio de lista base y el tipo de cambio de
+--                      referencia con su fecha y fuente (BNA venta oficial
+--                      1.645, cierre del 17/12/2026), con los valores por defecto.
+--   movimientos:       fechaAConfirmar (un pago con fecha provisoria).
 -- Qué NO hace: no borra ni cambia datos existentes.
--- Es la misma migración que prisma/migrations/20261223120000_costos_pagos_documentos.
+-- Son las migraciones prisma/migrations/20261223120000_costos_pagos_documentos
+-- y 20261223140000_tc_fecha_pago_a_confirmar, juntas.
 --
 -- RLS: se habilita en la tabla nueva (parametros_costos), sin políticas, y el
 -- chequeo del final lo confirma en todas las tablas que toca.
@@ -57,7 +61,9 @@ CREATE TABLE "parametros_costos" (
     "ivaAdicional" DOUBLE PRECISION NOT NULL DEFAULT 0.10,
     "percepcionGanancias" DOUBLE PRECISION NOT NULL DEFAULT 0.06,
     "percepcionIibb" DOUBLE PRECISION NOT NULL DEFAULT 0.0275,
-    "tipoCambioReferencia" DOUBLE PRECISION NOT NULL DEFAULT 1742.63,
+    "tipoCambioReferencia" DOUBLE PRECISION NOT NULL DEFAULT 1645,
+    "tipoCambioFecha" TIMESTAMP(3),
+    "tipoCambioFuente" TEXT,
     "estimadosEnvio" JSONB NOT NULL,
     "estimadosUnidad" JSONB NOT NULL,
     "precioBaseModelos" JSONB NOT NULL,
@@ -72,13 +78,16 @@ ALTER TABLE "acuerdos_pago" ADD CONSTRAINT "acuerdos_pago_envioId_fkey" FOREIGN 
 ALTER TABLE "costos_logistica" ADD CONSTRAINT "costos_logistica_documentoId_fkey" FOREIGN KEY ("documentoId") REFERENCES "documentos_envio"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- Un plan de pago es de una unidad o de un envío (exactamente uno).
+-- Pagos con fecha provisoria ("a confirmar"): se confirma al editar el pago.
+ALTER TABLE "movimientos" ADD COLUMN "fechaAConfirmar" BOOLEAN NOT NULL DEFAULT false;
+
 ALTER TABLE "acuerdos_pago" ADD CONSTRAINT "acuerdos_pago_unidad_o_envio"
   CHECK (("unidadId" IS NOT NULL) <> ("envioId" IS NOT NULL));
 
 -- Parámetros por defecto (fila única). Si ya existe, no se toca.
-INSERT INTO "parametros_costos" ("id", "updatedAt", "estimadosEnvio", "estimadosUnidad", "precioBaseModelos", "aConfirmar")
+INSERT INTO "parametros_costos" ("id", "updatedAt", "tipoCambioReferencia", "tipoCambioFecha", "tipoCambioFuente", "estimadosEnvio", "estimadosUnidad", "precioBaseModelos", "aConfirmar")
 VALUES (
-  'unico', now(),
+  'unico', now(), 1645, '2026-12-17', 'BNA venta oficial (cierre)',
   '{"flete_maritimo": 8750, "seguro": 60, "deposito_fiscal": 1736, "despacho_honorarios": 3210, "flete_interno": 2223}',
   '{"otros": 5}',
   '{"Flex 38": 26000}',
@@ -92,7 +101,7 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['envios', 'documentos_envio', 'documentos_unidad', 'acuerdos_pago', 'costos_logistica', 'parametros_costos'] LOOP
+  FOREACH t IN ARRAY ARRAY['envios', 'documentos_envio', 'documentos_unidad', 'acuerdos_pago', 'costos_logistica', 'parametros_costos', 'movimientos'] LOOP
     IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = ('public.' || t)::regclass) THEN
       RAISE EXCEPTION 'RLS no está habilitado en %', t;
     END IF;

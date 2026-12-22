@@ -47,7 +47,8 @@ describe("CostoPrecioTabla", () => {
   });
 
   it("detalle por tipo: suma partes del mismo tipo, recuperable o no, y sus certezas", () => {
-    render(<CostoPrecioTabla filas={[fila()]} titulo="Costo de esta casa" />);
+    render(<CostoPrecioTabla filas={[fila()]} titulo="Costo de esta casa" tipoCambio="USD 1 = $ 1.645 · BNA venta oficial (cierre) · 17/12/2026" />);
+    expect(screen.getByText(/Pesos sin tipo de cambio propio: USD 1 = \$ 1\.645 · BNA venta oficial \(cierre\) · 17\/12\/2026/)).toBeInTheDocument();
     expect(screen.getByText("Costo de esta casa")).toBeInTheDocument();
     const detalle = within(screen.getByText(/Detalle por tipo de costo · 2056/).closest("details")!);
     const iva = detalle.getByText("IVA de servicios").closest("tr")!;

@@ -3,6 +3,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+const { mockEnviar } = vi.hoisted(() => ({ mockEnviar: vi.fn() }));
+vi.mock("@/lib/admin/subida-cliente", async (orig) => ({ ...(await orig<object>()), enviarFormularioConArchivos: mockEnviar }));
 
 import { ToastProvider } from "@/components/admin/Toast";
 import PagosEnvioSection from "../PagosEnvioSection";
@@ -50,6 +52,29 @@ describe("PagosEnvioSection", () => {
     const ars = within(screen.getByLabelText("Totales en ARS"));
     expect(ars.getByText("Pendiente").nextElementSibling).toHaveTextContent("ARS 1.000,00");
     expect(screen.getAllByText("PI Heshi 26103001").length).toBeGreaterThan(0);
+  });
+
+  it("depósito con fecha a confirmar: marca 'a confirmar' en el pago y el editor lo trae tildado; destildarlo lo confirma", async () => {
+    mockEnviar.mockResolvedValue({ ok: true, json: { ok: true } });
+    const conDeposito = {
+      ...PI,
+      cuotas: [{ ...PI.cuotas[0], vencimiento: null }, PI.cuotas[1]],
+      movimientos: [{ ...mov("m1", 4560, "q1", "2026-11-25"), fechaAConfirmar: true }, mov("m2", 10640, "q2", "2026-12-22")],
+    } as AcuerdoConDetalle;
+    const { user } = renderizar([conDeposito]);
+    expect(screen.getAllByText("a confirmar")).toHaveLength(1);
+    const fila = screen.getByText("a confirmar").closest("tr")!;
+    await user.click(within(fila).getByRole("button", { name: "Editar" }));
+    const casilla = screen.getByRole("checkbox", { name: /Fecha a confirmar/ });
+    expect(casilla).toBeChecked();
+    await user.clear(screen.getByLabelText("Fecha"));
+    await user.type(screen.getByLabelText("Fecha"), "2026-11-28");
+    await user.click(casilla);
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    const { form, url } = mockEnviar.mock.calls.at(-1)![0] as { form: FormData; url: string };
+    expect(url).toBe("/api/admin/cobranza/acuerdos/a1/movimientos/m1");
+    expect(form.get("fecha")).toBe("2026-11-28");
+    expect(form.get("fechaAConfirmar")).toBeNull();
   });
 
   it("'Nuevo pago del envío' abre el formulario del plan para el envío (sin elegir casa)", async () => {

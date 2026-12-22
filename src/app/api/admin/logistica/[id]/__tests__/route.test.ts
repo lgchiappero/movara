@@ -106,7 +106,7 @@ describe("PATCH /api/admin/logistica/[id]", () => {
         recuperable: false,
         certeza: "real",
         tipoCambio: null,
-        importeUSD: 90000 / 1742.63,
+        importeUSD: 90000 / 1645,
         documentoId: null,
       },
     });

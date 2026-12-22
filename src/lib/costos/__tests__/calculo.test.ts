@@ -107,7 +107,9 @@ describe("ENV-002 (PI Heshi 26103001 + cotización Gemmia CMI-0042 Rev. 1)", () 
     const aMano =
       7600 + 7700 / 2 + seguro / 2 + (900 + 1400 + 1200 + 580) / 2 + 2_800_000 / TC / 2 + 5 + (0.126 * cif) / 2 + (0.03 * cif) / 2;
     expect(u2056.noRecuperable).toBeCloseTo(aMano, 2);
-    expect(u2056.noRecuperable).toBeCloseTo(16144.15, 1);
+    // Flete interno ARS 2.800.000 al BNA venta oficial 1.645 (cierre 17/12/2026).
+    expect(TC).toBe(1645);
+    expect(u2056.noRecuperable).toBeCloseTo(16191.83, 1);
     expect(Math.abs(u2056.noRecuperable - 16200)).toBeLessThan(100);
   });
 
@@ -127,9 +129,10 @@ describe("ENV-002 (PI Heshi 26103001 + cotización Gemmia CMI-0042 Rev. 1)", () 
     expect(u2056.recuperable).toBeCloseTo((base * (0.105 + 0.1 + 0.06 + 0.0275) + ivaServicios) / 2, 2);
   });
 
-  it("ganancia contra el precio de lista 26.390 ≈ USD 6.660; precio mínimo y objetivo con IVA 10,5 % e IIBB 4,5 %", () => {
+  it("ganancia contra el precio de lista 26.390 ≈ USD 6.616; precio mínimo y objetivo con IVA 10,5 % e IIBB 4,5 %", () => {
     expect(u2056.conPrecioLista!.ganancia).toBeCloseTo((26390 * 0.955) / 1.105 - u2056.noRecuperable, 6);
-    expect(u2056.conPrecioLista!.ganancia).toBeCloseTo(6663.5, 0);
+    expect(u2056.conPrecioLista!.ganancia).toBeCloseTo(6615.8, 0);
+    expect(Math.abs(u2056.conPrecioLista!.ganancia - 6600)).toBeLessThan(100);
     expect(u2056.precioMinimo).toBeCloseTo((u2056.noRecuperable * 1.105) / 0.955, 6);
     expect(u2056.precioObjetivo).toBeCloseTo((u2056.noRecuperable * 1.35 * 1.105) / 0.955, 6);
     expect(u2056.conPrecioPactado).toBeNull();

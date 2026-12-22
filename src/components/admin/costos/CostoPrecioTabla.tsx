@@ -18,7 +18,16 @@ export type FilaCostoPrecio = { resultado: ResultadoUnidad; nombre: string; prec
  * recuperable, recuperable y total, cuánto es estimado / cotizado / real,
  * precio de lista, mínimo y objetivo, y la ganancia y el margen contra el
  * precio de lista y el pactado. Debajo, el detalle por tipo de costo. */
-export default function CostoPrecioTabla({ filas, titulo = "Costo y precio por casa" }: { filas: FilaCostoPrecio[]; titulo?: string }) {
+export default function CostoPrecioTabla({
+  filas,
+  titulo = "Costo y precio por casa",
+  tipoCambio,
+}: {
+  filas: FilaCostoPrecio[];
+  titulo?: string;
+  /** Tipo de cambio de referencia usado para los pesos sin TC propio (texto). */
+  tipoCambio?: string;
+}) {
   return (
     <section className="bg-white rounded-2xl border border-[#E5E5E5] p-5 space-y-4" aria-label={titulo}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -94,6 +103,7 @@ export default function CostoPrecioTabla({ filas, titulo = "Costo y precio por c
         ganancia descuenta IVA de venta e IIBB del precio. Lo{" "}
         <span className={`px-1 rounded ${COLOR_CERTEZA.estimado}`}>estimado</span> sale de los parámetros: se reemplaza al cargar la línea real o
         cotizada.
+        {tipoCambio && <span className="block mt-1">Pesos sin tipo de cambio propio: {tipoCambio}.</span>}
       </p>
       {filas.map(({ resultado: r, nombre }) => (
         <details key={r.unidadId} className="rounded-xl border border-[#F0F0F0] p-3">

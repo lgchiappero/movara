@@ -50,6 +50,10 @@ describe("/api/admin/costos/parametros", () => {
       create: expect.objectContaining({ id: "unico", margenObjetivo: 0.4, actualizadoPor: ADMIN.email }),
       update: expect.objectContaining({ margenObjetivo: 0.4, actualizadoPor: ADMIN.email }),
     });
+    const llamadas = mockUpsert.mock.calls as unknown as { update: { tipoCambioFecha: Date | null } }[][];
+    expect(llamadas[0][0].update.tipoCambioFecha).toEqual(new Date("2026-12-17T00:00:00.000Z"));
+    await patch({ ...PARAMETROS_POR_DEFECTO, tipoCambioFecha: null });
+    expect(llamadas[1][0].update.tipoCambioFecha).toBeNull();
   });
 
   it("PATCH: 400 con datos inválidos o JSON roto; 500 si la base falla", async () => {

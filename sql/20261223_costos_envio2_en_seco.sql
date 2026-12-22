@@ -53,4 +53,29 @@ SELECT * FROM (
     'OK',
     coalesce((SELECT 'naviera ' || coalesce(naviera, '—') || ' · destino ' || coalesce("puertoDestino", '—') || ' · depósito ' || coalesce("depositoFiscal", '—')
       || ' · ETA ' || coalesce(to_char("fechaArriboEstimado", 'DD/MM/YYYY'), '—') FROM env), '—')
+  UNION ALL
+  SELECT 12, 'Fichas de 2056 y 2357 (se cargan solo si están vacías)',
+    'OK',
+    coalesce((SELECT string_agg(btrim("numeroFabrica") || ': ' || CASE WHEN ficha IS NULL OR ficha = '{}'::jsonb THEN 'vacía → se carga' ELSE 'ya tiene datos → no se toca' END, ' · ') FROM uni), '—')
+  UNION ALL
+  SELECT 13, 'Unidades 002 y 003 existen',
+    CASE WHEN (SELECT count(*) FROM unidades WHERE "numeroUnidad" IN ('MOV-UNIDAD-2026-002', 'MOV-UNIDAD-2026-003')) = 2 THEN 'OK' ELSE 'FALTA' END,
+    coalesce((SELECT string_agg("numeroUnidad" || ': ficha ' || CASE WHEN ficha IS NULL OR ficha = '{}'::jsonb THEN 'vacía → se arma' ELSE 'ya tiene datos → no se toca' END
+      || ' · color ' || coalesce(nullif(btrim(color), ''), '—'), ' · ' ORDER BY "numeroUnidad")
+      FROM unidades WHERE "numeroUnidad" IN ('MOV-UNIDAD-2026-002', 'MOV-UNIDAD-2026-003')), 'ninguna')
+  UNION ALL
+  SELECT 14, '002/003: galería y panel labrado (se cargan solo si el texto de UNA de las dos lo dice)',
+    CASE (SELECT count(*) FROM unidades WHERE "numeroUnidad" IN ('MOV-UNIDAD-2026-002', 'MOV-UNIDAD-2026-003')
+          AND lower(concat_ws(' ', notas, color, configuracion::text)) ~ '(galer|labrad)')
+      WHEN 1 THEN 'OK' ELSE 'AVISO' END,
+    coalesce((SELECT string_agg("numeroUnidad" || ' menciona "' || substring(lower(concat_ws(' ', notas, color, configuracion::text)) FROM '.{0,40}(?:galer|labrad).{0,40}') || '"', ' · ')
+      FROM unidades WHERE "numeroUnidad" IN ('MOV-UNIDAD-2026-002', 'MOV-UNIDAD-2026-003')
+        AND lower(concat_ws(' ', notas, color, configuracion::text)) ~ '(galer|labrad)'),
+      'ninguna lo menciona → queda "a completar" cuál es')
+  UNION ALL
+  SELECT 15, 'Tabla tipos_cambio: últimos valores cargados (solo para mirar)',
+    'OK',
+    coalesce((SELECT string_agg(to_char(fecha, 'DD/MM/YYYY') || ' ' || "usdArs" || ' (' || coalesce(fuente, 'sin fuente') || ', ' || "cargadoPor" || ')', ' · ')
+      FROM (SELECT * FROM tipos_cambio ORDER BY fecha DESC LIMIT 5) x), 'vacía')
+      || CASE WHEN EXISTS (SELECT 1 FROM tipos_cambio WHERE "usdArs" = 1742.63) THEN ' · HAY una fila con 1742,63' ELSE ' · ninguna fila con 1742,63' END
 ) t ORDER BY orden;

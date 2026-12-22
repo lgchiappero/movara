@@ -125,7 +125,7 @@ describe("POST /api/admin/logistica — costo de logística internacional", () =
 
   it("formulario nuevo: IVA de servicios es recuperable por defecto; pesos sin tipo de cambio usan el de referencia", async () => {
     mockFindUniqueEnvio.mockResolvedValueOnce({ id: "e1", unidades: [{ id: "u1" }], documentos: [] });
-    await POST(makeRequest({ ...CAMPOS, concepto: "", tipo: "iva_servicios", moneda: "ARS", importe: "174263" }));
+    await POST(makeRequest({ ...CAMPOS, concepto: "", tipo: "iva_servicios", moneda: "ARS", importe: "164500" }));
     expect(mockCreateCosto.mock.calls[0][0].data).toMatchObject({ recuperable: true, tipoCambio: null });
     expect(mockCreateCosto.mock.calls[0][0].data.importeUSD).toBeCloseTo(100, 6);
   });

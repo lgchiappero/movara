@@ -580,12 +580,13 @@ model Movimiento {
   cuotaId   String? // opcional — puede saldar una cuota específica o ser pago parcial
   cuota     Cuota?      @relation(fields: [cuotaId], references: [id], onDelete: SetNull)
 
-  fecha          DateTime
-  importe        Float
-  modalidad      String // "transferencia" | "efectivo" | "cripto" | "otro"
-  comprobanteUrl String?
-  notas          String?
-  registradoPor  String
+  fecha           DateTime
+  importe         Float
+  modalidad       String // "transferencia" | "efectivo" | "cripto" | "otro"
+  fechaAConfirmar Boolean  @default(false) // la fecha es provisoria: se confirma al editar el pago
+  comprobanteUrl  String?
+  notas           String?
+  registradoPor   String
 
   @@map("movimientos")
 }
@@ -695,7 +696,9 @@ model ParametrosCostos {
   percepcionGanancias Float @default(0.06)
   percepcionIibb      Float @default(0.0275)
 
-  tipoCambioReferencia Float @default(1742.63) // ARS por USD, para costos en pesos sin TC propio
+  tipoCambioReferencia Float     @default(1645) // ARS por USD, para costos en pesos sin TC propio
+  tipoCambioFecha      DateTime? // fecha de la cotización (solo fecha)
+  tipoCambioFuente     String? // ej. "BNA venta oficial (cierre)"
 
   // Estimados (USD) cuando un tipo no tiene línea real ni cotizada:
   // por envío (40HQ con 2 casas) y por unidad.

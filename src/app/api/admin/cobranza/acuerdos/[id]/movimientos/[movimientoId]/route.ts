@@ -94,6 +94,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<Para
         modalidad: data.modalidad,
         comprobanteUrl,
         notas: data.notas,
+        // Sigue "a confirmar" solo si el formulario lo vuelve a marcar.
+        fechaAConfirmar: form.get("fechaAConfirmar") === "true",
       },
     });
     await recalcularEstadosPlan(tx, acuerdoId);

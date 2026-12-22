@@ -52,7 +52,9 @@ describe("ParametrosCostosForm", () => {
     expect(body.estimadosUnidad).toEqual({ otros: 5, instalacion: 1200 });
     expect(body.precioBaseModelos).toEqual({ "Flex 38": 26000 });
     expect(body.aConfirmar.sort()).toEqual(["margenObjetivo", "tasaEstadistica"]);
-    expect(body.tipoCambioReferencia).toBe(1742.63);
+    expect(body.tipoCambioReferencia).toBe(1645);
+    expect(body.tipoCambioFecha).toBe("2026-12-17");
+    expect(body.tipoCambioFuente).toBe("BNA venta oficial (cierre)");
     expect(await screen.findByText("Guardado correctamente")).toBeInTheDocument();
     expect(mockRefresh).toHaveBeenCalled();
   });
@@ -69,6 +71,17 @@ describe("ParametrosCostosForm", () => {
     await user.click(screen.getByRole("button", { name: "Guardar parámetros" }));
     expect(await screen.findByText("No pudimos guardar. Probá de nuevo.")).toBeInTheDocument();
     expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  it("fecha y fuente del tipo de cambio: se muestran, se editan y vacías se guardan como null", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const { user } = renderizar();
+    expect(screen.getByLabelText("Fecha del tipo de cambio")).toHaveValue("2026-12-17");
+    expect(screen.getByLabelText("Fuente del tipo de cambio")).toHaveValue("BNA venta oficial (cierre)");
+    await user.clear(screen.getByLabelText("Fecha del tipo de cambio"));
+    await user.clear(screen.getByLabelText("Fuente del tipo de cambio"));
+    await user.click(screen.getByRole("button", { name: "Guardar parámetros" }));
+    expect(enviado()).toMatchObject({ tipoCambioFecha: null, tipoCambioFuente: null });
   });
 
   it("una tasa vacía se guarda como 0 y el TC se edita", async () => {

@@ -19,6 +19,8 @@ export type MovimientoDetalle = {
   comprobanteSignedUrl: string | null;
   notas: string | null;
   registradoPor: string;
+  /** La fecha es provisoria (ej. un depósito cargado sin su fecha real). */
+  fechaAConfirmar?: boolean;
 };
 
 export type AcuerdoConDetalle = {

@@ -29,6 +29,7 @@ import { precioListaCasa } from "@/lib/costos/precio-lista";
 import { formatearUsd } from "@/lib/envios/costos-envio";
 import { configuracionDeUnidad } from "@/lib/casa/configuracion";
 import { puedeVerDocumento, tiposDocumentoPermitidos } from "@/lib/documentos/tipos";
+import { textoTipoCambio } from "@/lib/costos/parametros";
 
 export const dynamic = "force-dynamic";
 
@@ -256,7 +257,7 @@ export default async function UnidadDetailPage({
         </div>
       </section>
 
-      {esAdminUnidad && filaCosto && <CostoPrecioTabla titulo="Costo y precio de esta casa" filas={[filaCosto]} />}
+      {esAdminUnidad && filaCosto && <CostoPrecioTabla titulo="Costo y precio de esta casa" filas={[filaCosto]} tipoCambio={textoTipoCambio(costosEnvio!.parametros)} />}
       {esAdminUnidad && !unidad.envioId && (
         <p className="text-sm text-stone-500">El costo de la casa se calcula con los costos de su envío: asignala a un envío para verlo.</p>
       )}

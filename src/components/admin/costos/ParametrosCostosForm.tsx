@@ -34,6 +34,8 @@ export default function ParametrosCostosForm({ initial }: { initial: Parametros 
   const { showSuccess, showError } = useToast();
   const [tasas, setTasas] = useState<Record<Tasa, string>>(Object.fromEntries(TASAS.map((t) => [t, aPct(initial[t])])) as Record<Tasa, string>);
   const [tc, setTc] = useState(String(initial.tipoCambioReferencia));
+  const [tcFecha, setTcFecha] = useState(initial.tipoCambioFecha ?? "");
+  const [tcFuente, setTcFuente] = useState(initial.tipoCambioFuente ?? "");
   const [envio, setEnvio] = useState(Object.fromEntries(ESTIMADOS_ENVIO.map(([k]) => [k, initial.estimadosEnvio[k]?.toString() ?? ""])) as Record<string, string>);
   const [unidad, setUnidad] = useState(Object.fromEntries(ESTIMADOS_UNIDAD.map(([k]) => [k, initial.estimadosUnidad[k]?.toString() ?? ""])) as Record<string, string>);
   const [precios, setPrecios] = useState(
@@ -49,6 +51,8 @@ export default function ParametrosCostosForm({ initial }: { initial: Parametros 
     const body = {
       ...Object.fromEntries(TASAS.map((t) => [t, (deTexto(tasas[t]) ?? 0) / 100])),
       tipoCambioReferencia: deTexto(tc),
+      tipoCambioFecha: tcFecha || null,
+      tipoCambioFuente: tcFuente.trim() || null,
       estimadosEnvio: soloNumeros(envio),
       estimadosUnidad: soloNumeros(unidad),
       precioBaseModelos: soloNumeros(precios),
@@ -100,10 +104,21 @@ export default function ParametrosCostosForm({ initial }: { initial: Parametros 
             </div>
           ))}
         </div>
-        <label className="block space-y-1.5 max-w-xs">
-          <span className={labelClass}>{ETIQUETA_PARAMETRO.tipoCambioReferencia}</span>
-          <input inputMode="decimal" className={inputClass} value={tc} onChange={(e) => setTc(e.target.value)} />
-        </label>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <label className="block space-y-1.5">
+            <span className={labelClass}>{ETIQUETA_PARAMETRO.tipoCambioReferencia}</span>
+            <input inputMode="decimal" className={inputClass} value={tc} onChange={(e) => setTc(e.target.value)} />
+          </label>
+          <label className="block space-y-1.5">
+            <span className={labelClass}>Fecha del tipo de cambio</span>
+            <input type="date" className={inputClass} value={tcFecha} onChange={(e) => setTcFecha(e.target.value)} />
+          </label>
+          <label className="block space-y-1.5">
+            <span className={labelClass}>Fuente del tipo de cambio</span>
+            <input className={inputClass} value={tcFuente} placeholder="BNA venta oficial (cierre)" onChange={(e) => setTcFuente(e.target.value)} />
+          </label>
+        </div>
+        <p className="text-xs text-stone-500">Se usa en los costos en pesos que no traen su propio tipo de cambio.</p>
       </div>
 
       <Grupo titulo="Estimados por envío (USD, 40HQ con 2 casas)" campos={ESTIMADOS_ENVIO} valores={envio} onChange={setEnvio} />

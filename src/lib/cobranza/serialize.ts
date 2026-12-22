@@ -29,6 +29,7 @@ type AcuerdoConIncludes = {
     comprobanteUrl: string | null;
     notas: string | null;
     registradoPor: string;
+    fechaAConfirmar?: boolean;
   }[];
 };
 
@@ -71,6 +72,7 @@ export function serializeAcuerdo(a: AcuerdoConIncludes): AcuerdoConDetalle {
       comprobanteSignedUrl: null,
       notas: m.notas,
       registradoPor: m.registradoPor,
+      fechaAConfirmar: m.fechaAConfirmar ?? false,
     })),
   };
 }
