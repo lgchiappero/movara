@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/components/admin/casa/FichaCasaForm", () => ({ default: ({ modo }: { modo: string }) => <div>FichaCasaForm {modo}</div> }));
+vi.mock("@/components/admin/casa/UsarConfiguracionPedido", () => ({ default: () => <div>UsarConfiguracionPedido</div> }));
 import { render, screen } from "@testing-library/react";
 
 const {

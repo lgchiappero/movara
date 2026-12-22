@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/lib/casa/derivados-db", () => ({ guardarDerivadosUnidad: vi.fn(async () => ({ codigoConfiguracion: "F38", textoBusqueda: "" })), completarDerivadosPendientes: vi.fn(async () => 0) }));
 
 const { mockGetAdminUser, mockFindUnique, mockCreate, mockUploadDocument } = vi.hoisted(() => ({
   mockGetAdminUser: vi.fn(),

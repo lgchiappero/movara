@@ -167,6 +167,9 @@ model ConfiguracionPedido {
   // ver MATERIAL_CATEGORY_GROUPS en src/components/configurador/StepMateriales.tsx
   materiales Json?
   upgrades   String[] @default([])
+  // Detalle de la casa que el catálogo no cubre — mismo formato que
+  // Unidad.ficha (src/lib/casa/ficha.ts).
+  ficha      Json?
 
   // Notas adicionales del cliente sobre la configuración del espacio,
   // cargadas manualmente por el admin (pedidos sin configurador público).
@@ -430,8 +433,19 @@ model Unidad {
   numeroFabrica String? // número que le asigna la fábrica (ej. "2056")
   color         String?
   modelo        String? // "Flex 18" | "Flex 38" | "Flex 77"
-  configuracion Json? // configuración completa de la unidad
-  precioCliente Float? // precio acordado con el cliente en USD
+  configuracion Json? // configuración libre anterior a la ficha (se conserva)
+
+  // ─── Ficha de la casa: misma estructura que un pedido ──────
+  // materiales/upgrades: las mismas claves del configurador (ver
+  // src/data/material-catalog.ts y admin-extras.ts); ficha: el detalle que el
+  // catálogo no cubre (src/lib/casa/ficha.ts). Ver también ConfiguracionPedido.
+  materiales          Json?
+  upgrades            String[] @default([])
+  ficha               Json?
+  estadoComercial     String   @default("disponible") // disponible | reservada | vendida
+  codigoConfiguracion String? // legible, ej. "F38-GRI-NEG-SPC8915-L" (se recalcula al guardar)
+  textoBusqueda       String   @default("") // normalizado (sin tildes, minúsculas), se recalcula al guardar
+  precioCliente       Float? // precio acordado con el cliente en USD
 
   // ─── Estado de fabricación (individual por unidad) ─────────
   estadoFabricacion String @default("pendiente")

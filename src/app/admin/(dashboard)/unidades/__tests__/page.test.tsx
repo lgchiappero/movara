@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/lib/casa/derivados-db", () => ({ guardarDerivadosUnidad: vi.fn(async () => ({ codigoConfiguracion: "F38", textoBusqueda: "" })), completarDerivadosPendientes: vi.fn(async () => 0) }));
 import { render, screen } from "@testing-library/react";
 
 const { mockFindManyUnidad, mockCountUnidad, mockFindManyCliente, mockFindManyEnvio, mockFindManyMovimiento } =
@@ -118,6 +119,29 @@ describe("AdminUnidadesPage", () => {
     mockFindManyEnvio.mockResolvedValueOnce([{ id: "abcdef123456", numeroPI: null }]);
     render(await AdminUnidadesPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("option", { name: "Envío 123456" })).toBeInTheDocument();
+  });
+
+  it("buscador y estado comercial: cada palabra tiene que estar en el texto de búsqueda (sin tildes)", async () => {
+    mockFindManyUnidad.mockResolvedValueOnce([
+      {
+        id: "u2357", clienteId: "c1", numeroUnidad: "MOV-UNIDAD-2026-011", numeroFabrica: "2357", modelo: "Flex 38",
+        codigoConfiguracion: "F38-BLA-NEG-SPC8912-L", estadoComercial: "reservada", estadoFabricacion: "produccion_completa",
+        createdAt: new Date("2026-12-20T00:00:00.000Z"), fechaEntrega: null, localidadDestino: null, provinciaDestino: null,
+        precioCliente: null, cliente: { nombre: "Stock" }, envio: null,
+      },
+    ]);
+    render(await AdminUnidadesPage({ searchParams: Promise.resolve({ q: " Blanco  Bañera ", comercial: "reservada" }) }));
+    const where = mockFindManyUnidad.mock.calls[0][0].where;
+    expect(where).toMatchObject({ estadoComercial: "reservada", AND: [{ textoBusqueda: { contains: "blanco" } }, { textoBusqueda: { contains: "banera" } }] });
+    expect(screen.getByText("F38-BLA-NEG-SPC8912-L")).toBeInTheDocument();
+    expect(screen.getByText("Fábrica 2357")).toBeInTheDocument();
+    expect(screen.getAllByText("Reservada").length).toBeGreaterThan(0);
+    expect(screen.getByRole("searchbox")).toHaveValue(" Blanco  Bañera ");
+  });
+
+  it("un estado comercial desconocido no filtra", async () => {
+    render(await AdminUnidadesPage({ searchParams: Promise.resolve({ comercial: "regalada" }) }));
+    expect(mockFindManyUnidad.mock.calls[0][0].where).not.toHaveProperty("estadoComercial");
   });
 
   it("lista las unidades con destino, precio y fallback '—' cuando faltan datos", async () => {

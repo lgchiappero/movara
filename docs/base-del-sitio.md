@@ -136,6 +136,8 @@ Antes de crear un componente, fijate si ya está acá.
 | `components/ui/ModalConfirmacion` | Confirmación con la marca (en lugar de `confirm()`). |
 | `components/ui/CampoTrampa` | Honeypot de los formularios públicos (con `useCampoTrampa`). |
 | `components/admin/bot-whatsapp/*` | Panel del bot: `EstadoBot` (interruptor y gasto), `ConfigBotForm`, `TablaLeadsWhatsapp`, `NuevoLeadWhatsapp`, `ContactosExcluidos`, `ChatLead`, `DatosLeadForm`, `AccionesLead`. |
+| `components/admin/casa/FichaCasaForm` | Ficha y configuración de una casa (unidad o pedido, el mismo formato: `src/lib/casa`). |
+| `components/admin/casa/UsarConfiguracionPedido` | Crea un pedido nuevo con la configuración de una unidad, sin tocarla. |
 | `components/ui/BackToTop` | Botón para volver arriba (layout raíz). |
 | `components/ui/WhatsAppStickyBar` | Barra fija de WhatsApp con cupos (se oculta en configurador, recibo, admin, studio). |
 | `components/ui/CuposBar` | Barra de unidades reservadas / disponibles. |

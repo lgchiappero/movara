@@ -27,6 +27,8 @@ import { buscarPedidoTolerante } from "@/lib/admin/pedido-tolerante";
 import SeccionSegura from "@/components/admin/SeccionSegura";
 import { seccionSegura } from "@/components/admin/DatoNoDisponible";
 import { formatearFechaAR } from "@/lib/fecha-ar";
+import FichaCasaForm from "@/components/admin/casa/FichaCasaForm";
+import { leerFicha } from "@/lib/casa/ficha";
 
 export const dynamic = "force-dynamic";
 
@@ -182,6 +184,12 @@ export default async function ConfiguracionDetailPage({
               notasConfiguracion: config.notasConfiguracion,
             }}
           />
+        </SeccionSegura>
+      </div>
+
+      <div className="mb-6">
+        <SeccionSegura titulo="Ficha de la casa">
+          <FichaCasaForm endpoint={`/api/admin/configuraciones/${id}/ficha`} modo="pedido" initial={{ ficha: leerFicha(config.ficha) }} />
         </SeccionSegura>
       </div>
 

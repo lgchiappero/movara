@@ -27,7 +27,7 @@ export const materialesTextoKeys = [
 
 // Extras que el admin tilda, más las mejoras de pedidos viejos del
 // configurador: el form las reenvía tal cual al guardar y no se pueden perder.
-const upgradeKeysValidos = [...ADMIN_EXTRAS.map((e) => e.key), ...UPGRADES_ANTERIORES_KEYS] as [string, ...string[]];
+export const upgradeKeysValidos = [...ADMIN_EXTRAS.map((e) => e.key), ...UPGRADES_ANTERIORES_KEYS] as [string, ...string[]];
 
 // z.record con una key schema de tipo enum exige las 8 keys presentes
 // (record "exhaustivo") — como el form siempre las manda todas, pero

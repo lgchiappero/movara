@@ -19,6 +19,10 @@ import { calcularPasos, accionesPasoActual, type DatosTimelineUnidad } from "@/l
 import { getAdminUser } from "@/lib/admin/current-user";
 import { isAdmin } from "@/lib/admin/roles";
 import ReciboUnidadSection from "@/components/admin/recibos/ReciboUnidadSection";
+import FichaCasaForm from "@/components/admin/casa/FichaCasaForm";
+import UsarConfiguracionPedido from "@/components/admin/casa/UsarConfiguracionPedido";
+import { leerFicha } from "@/lib/casa/ficha";
+import { COLOR_ESTADO_COMERCIAL, etiquetaEstadoComercial, leerMateriales, type EstadoComercial } from "@/lib/casa/configuracion";
 
 export const dynamic = "force-dynamic";
 
@@ -173,6 +177,17 @@ export default async function UnidadDetailPage({
             Panel MOVARA
           </p>
           <h1 className="text-2xl font-bold text-[#2F2F2F]">{unidad.numeroUnidad ?? "Unidad sin número"}</h1>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-stone-500">
+            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${COLOR_ESTADO_COMERCIAL[unidad.estadoComercial as EstadoComercial] ?? "bg-stone-100 text-stone-600"}`}>
+              {etiquetaEstadoComercial(unidad.estadoComercial)}
+            </span>
+            {unidad.numeroFabrica && <span>Nº de fábrica {unidad.numeroFabrica}</span>}
+            {unidad.codigoConfiguracion && (
+              <span className="font-mono text-xs text-[#2F2F2F]" title="Código de configuración">
+                {unidad.codigoConfiguracion}
+              </span>
+            )}
+          </p>
           <Link
             href={`/admin/clientes/${unidad.cliente.id}`}
             className="text-sm text-sage-600 hover:text-sage-700 font-medium"
@@ -190,6 +205,19 @@ export default async function UnidadDetailPage({
       </div>
 
       <UnidadTimeline pasos={pasosTimeline} actual={accionActual} envioId={unidad.envioId} />
+
+      <FichaCasaForm
+        endpoint={`/api/admin/unidades/${id}/ficha`}
+        modo="unidad"
+        initial={{
+          ficha: leerFicha(unidad.ficha),
+          materiales: leerMateriales(unidad.materiales),
+          upgrades: unidad.upgrades ?? [],
+          estadoComercial: unidad.estadoComercial,
+        }}
+      />
+
+      <UsarConfiguracionPedido unidadId={id} clientes={clientes} />
 
       <UnidadDetailForm
         id={id}
