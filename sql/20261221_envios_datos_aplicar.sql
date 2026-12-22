@@ -10,8 +10,15 @@
 --   2. Envío 2: lo crea (o lo reutiliza si ya hay uno con PI 26103001) con
 --      código ENV-002 · PI 26103001 · proveedor Heshi · 40HQ · origen Tianjin
 --      · en_preparacion. BL, contenedor, fechas y costos quedan vacíos.
---      Asocia las unidades con Nº de fábrica 2056 y 2357.
---   3. Verifica al final: ENV-001 tiene solo 002 y 003, y ENV-002 solo
+--   3. Unidades 2056 y 2357: da de alta las que no existan (se buscan por Nº
+--      de fábrica; si ya están, no se duplican ni se pisan sus datos), con el
+--      próximo MOV-UNIDAD-2026-NNN, el cliente de la 002 (stock propio),
+--      modelo Flex 38, estado terminada en fábrica (produccion_completa) y en
+--      configuracion: piso SPC, origen stock, disponibilidad disponible.
+--      Color exterior, cocina y notas: los de la tabla "datos" de abajo
+--      (si están en NULL quedan vacíos y se cargan desde el admin).
+--      Asocia las dos al ENV-002.
+--   4. Verifica al final: ENV-001 tiene solo 002 y 003, y ENV-002 solo
 --      2056 y 2357.
 -- Qué NO hace: no borra nada ni toca costos, documentos ni pagos.
 -- Si cualquier chequeo falla, se frena (RAISE EXCEPTION) y no aplica nada.
@@ -24,8 +31,11 @@ DO $$
 DECLARE
   env1 text;
   env2 text;
+  cli text;
   n int;
   sobran text;
+  d record;
+  siguiente int;
 BEGIN
   -- Envío 1
   SELECT count(*) INTO n FROM envios WHERE "numeroPI" ILIKE '%26081301%' OR "numeroBL" ILIKE '%SZFC26100517%';
@@ -36,9 +46,13 @@ BEGIN
   IF n <> 2 THEN RAISE EXCEPTION 'Unidades 002 y 003: se esperaban 2 y hay %', n; END IF;
 
   SELECT count(*) INTO n FROM unidades WHERE btrim("numeroFabrica") IN ('2056', '2357');
-  IF n <> 2 OR (SELECT count(DISTINCT btrim("numeroFabrica")) FROM unidades WHERE btrim("numeroFabrica") IN ('2056', '2357')) <> 2 THEN
-    RAISE EXCEPTION 'Unidades 2056 y 2357: se esperaba una de cada una (por Nº de fábrica) y hay %. ¿Ya están dadas de alta con su Nº de fábrica?', n;
+  IF n <> (SELECT count(DISTINCT btrim("numeroFabrica")) FROM unidades WHERE btrim("numeroFabrica") IN ('2056', '2357')) THEN
+    RAISE EXCEPTION 'Unidades 2056 y 2357: hay Nº de fábrica repetidos (% unidades). Revisalas antes de seguir.', n;
   END IF;
+
+  SELECT count(*) INTO n FROM unidades WHERE "numeroUnidad" = 'MOV-UNIDAD-2026-002';
+  SELECT "clienteId" INTO cli FROM unidades WHERE "numeroUnidad" = 'MOV-UNIDAD-2026-002';
+  IF n <> 1 OR cli IS NULL THEN RAISE EXCEPTION 'No encuentro el cliente de la unidad 002 (stock propio) para dar de alta 2056 y 2357'; END IF;
   IF EXISTS (SELECT 1 FROM unidades WHERE "numeroUnidad" IN ('MOV-UNIDAD-2026-002', 'MOV-UNIDAD-2026-003') AND btrim("numeroFabrica") IN ('2056', '2357')) THEN
     RAISE EXCEPTION '002/003 y 2056/2357 tienen que ser unidades distintas';
   END IF;
@@ -73,9 +87,34 @@ BEGIN
       "updatedAt" = now()
     WHERE id = env2;
   END IF;
+  -- 3. Alta de 2056 y 2357 (solo las que no existan).
+  FOR d IN
+    SELECT * FROM (VALUES
+      -- numeroFabrica, color exterior, cocina, notas
+      ('2056', NULL::text, NULL::text, NULL::text),
+      ('2357', NULL::text, NULL::text, NULL::text)
+    ) AS datos(nro, color, cocina, notas)
+  LOOP
+    IF NOT EXISTS (SELECT 1 FROM unidades WHERE btrim("numeroFabrica") = d.nro) THEN
+      SELECT coalesce(max(substring("numeroUnidad" FROM '^MOV-UNIDAD-2026-(\d+)$')::int), 0) + 1 INTO siguiente
+      FROM unidades WHERE "numeroUnidad" ~ '^MOV-UNIDAD-2026-\d+$';
+      INSERT INTO unidades (id, "createdAt", "updatedAt", "numeroUnidad", "clienteId", "envioId",
+        "numeroFabrica", color, modelo, "estadoFabricacion", configuracion, notas)
+      VALUES (
+        'uni' || replace(gen_random_uuid()::text, '-', ''), now(), now(),
+        'MOV-UNIDAD-2026-' || lpad(siguiente::text, 3, '0'), cli, env2,
+        d.nro, d.color, 'Flex 38', 'produccion_completa',
+        jsonb_strip_nulls(jsonb_build_object('piso', 'SPC', 'cocina', d.cocina, 'origen', 'stock', 'disponibilidad', 'disponible')),
+        d.notas
+      );
+      RAISE NOTICE 'Alta: Nº de fábrica % como MOV-UNIDAD-2026-%', d.nro, lpad(siguiente::text, 3, '0');
+    ELSE
+      RAISE NOTICE 'Nº de fábrica % ya existía: no se duplica ni se pisan sus datos', d.nro;
+    END IF;
+  END LOOP;
   UPDATE unidades SET "envioId" = env2, "updatedAt" = now() WHERE btrim("numeroFabrica") IN ('2056', '2357');
 
-  -- 3. Verificación final
+  -- 4. Verificación final
   SELECT string_agg(coalesce("numeroUnidad", id), ', ') INTO sobran FROM unidades
   WHERE "envioId" = env1 AND "numeroUnidad" NOT IN ('MOV-UNIDAD-2026-002', 'MOV-UNIDAD-2026-003');
   IF sobran IS NOT NULL THEN RAISE EXCEPTION 'ENV-001 tendría otras unidades además de 002 y 003: %', sobran; END IF;
@@ -84,6 +123,9 @@ BEGIN
   WHERE "envioId" = env2 AND coalesce(btrim("numeroFabrica"), '') NOT IN ('2056', '2357');
   IF sobran IS NOT NULL THEN RAISE EXCEPTION 'ENV-002 tendría otras unidades además de 2056 y 2357: %', sobran; END IF;
 
+  SELECT count(*) INTO n FROM unidades WHERE "envioId" = env2 AND btrim("numeroFabrica") IN ('2056', '2357');
+  IF n <> 2 THEN RAISE EXCEPTION 'ENV-002 tendría % de las unidades 2056/2357 (esperado 2)', n; END IF;
+
   RAISE NOTICE 'Listo: ENV-001 con 002 y 003; ENV-002 con 2056 y 2357.';
 END $$;
 
@@ -91,7 +133,7 @@ COMMIT;
 
 -- Resultado (para mirar después de aplicar):
 SELECT e.codigo, e.estado, e."numeroPI", e."numeroBL", e."tipoContenedor", e."puertoOrigen",
-  string_agg(coalesce(u."numeroUnidad", u.id) || coalesce(' (fábrica ' || u."numeroFabrica" || ')', ''), ', ' ORDER BY u."numeroUnidad") AS unidades
+  string_agg(coalesce(u."numeroUnidad", u.id) || coalesce(' (fábrica ' || btrim(u."numeroFabrica") || ', ' || coalesce(u.modelo, 'sin modelo') || ')', ''), ', ' ORDER BY u."numeroUnidad") AS unidades
 FROM envios e LEFT JOIN unidades u ON u."envioId" = e.id
 WHERE e.codigo IN ('ENV-001', 'ENV-002')
 GROUP BY e.id ORDER BY e.codigo;
