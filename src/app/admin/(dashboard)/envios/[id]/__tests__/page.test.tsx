@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/lib/costos/envio-db", async () => ({ obtenerParametros: async () => (await import("@/lib/costos/parametros")).PARAMETROS_POR_DEFECTO, costosDelEnvio: async () => null }));
+vi.mock("@/components/admin/costos/CostoPrecioTabla", () => ({ default: () => <div>CostoPrecioTabla</div> }));
+vi.mock("@/components/admin/costos/PagosEnvioSection", () => ({ default: ({ planes }: { planes: unknown[] }) => <div>PagosEnvioSection planes={planes.length}</div> }));
 import { render, screen } from "@testing-library/react";
 
 const { mockFindUnique, mockFindManyUnidad, mockNotFound, mockGetSignedUrl, mockGetAdminUser } = vi.hoisted(() => ({
@@ -11,8 +14,24 @@ const { mockFindUnique, mockFindManyUnidad, mockNotFound, mockGetSignedUrl, mock
   mockGetAdminUser: vi.fn().mockResolvedValue({ id: "u1", nombre: "Admin", email: "a@x.com", rol: "admin" }),
 }));
 
+const ultimoEnvio = vi.hoisted(() => ({ valor: null as unknown }));
+const { mockCostosFindMany, mockAcuerdosFindMany } = vi.hoisted(() => ({
+  mockCostosFindMany: vi.fn(async () => (ultimoEnvio.valor as { costosLogistica?: unknown[] } | null)?.costosLogistica ?? []),
+  mockAcuerdosFindMany: vi.fn(async () => []),
+}));
 vi.mock("@/lib/db", () => ({
-  db: { envio: { findUnique: mockFindUnique }, unidad: { findMany: mockFindManyUnidad } },
+  db: {
+    envio: {
+      findUnique: async (...args: unknown[]) => {
+        const r = await mockFindUnique(...args);
+        ultimoEnvio.valor = r;
+        return r;
+      },
+    },
+    unidad: { findMany: mockFindManyUnidad },
+    costoLogistica: { findMany: mockCostosFindMany },
+    acuerdoPago: { findMany: mockAcuerdosFindMany },
+  },
 }));
 vi.mock("@/lib/admin/current-user", () => ({ getAdminUser: mockGetAdminUser }));
 vi.mock("next/navigation", () => ({ notFound: mockNotFound }));
@@ -23,9 +42,10 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/lib/admin/storage", () => ({ getSignedUrl: mockGetSignedUrl, BUCKET_MOVARA: "documentos-movara" }));
 vi.mock("@/components/admin/EnvioDetailForm", () => ({
-  default: ({ cantidadUnidades, initial }: { cantidadUnidades: number; initial: { estado: string; proveedor: string | null } }) => (
+  default: ({ cantidadUnidades, initial, mostrarCostos }: { cantidadUnidades: number; initial: { estado: string; proveedor: string | null; costoFlete?: number | null }; mostrarCostos?: boolean }) => (
     <div>
       EnvioDetailForm unidades={cantidadUnidades} estado={initial.estado} proveedor={initial.proveedor ?? "—"}
+      {mostrarCostos === false ? ` sin-costos flete=${initial.costoFlete ?? "null"}` : ""}
     </div>
   ),
 }));
@@ -42,10 +62,11 @@ vi.mock("@/components/admin/UnidadEnvioRow", () => ({
   ),
 }));
 vi.mock("@/components/admin/DocumentosPorSeccion", () => ({
-  default: ({ documentos, puedeEliminar }: { documentos: unknown[]; puedeEliminar?: boolean }) => (
+  default: ({ documentos, puedeEliminar, tiposDocumento }: { documentos: { nombre: string }[]; puedeEliminar?: boolean; tiposDocumento?: string[] }) => (
     <div>
       Documentos: {documentos.length}
       {puedeEliminar ? " (puede eliminar)" : ""}
+      {` [${documentos.map((d) => d.nombre).join(",")}] tipos=${(tiposDocumento ?? []).join(",")}`}
     </div>
   ),
 }));
@@ -171,7 +192,7 @@ describe("EnvioDetailPage", () => {
     });
     render(await EnvioDetailPage({ params: Promise.resolve({ id: "e1" }) }));
     expect(mockGetSignedUrl).toHaveBeenCalledWith("documentos-movara", "envios/e1/bl.pdf");
-    expect(screen.getByText("Documentos: 1 (puede eliminar)")).toBeInTheDocument();
+    expect(screen.getByText(/Documentos: 1 \(puede eliminar\)/)).toBeInTheDocument();
   });
 
   it("rol admin ve el botón de eliminar con la cantidad de unidades", async () => {
@@ -242,5 +263,47 @@ describe("EnvioDetailPage", () => {
     expect(screen.getByText(/CostosLogisticaSection envio=e1 unidades=1 rol=admin/)).toBeInTheDocument();
     expect(screen.getByText(/costos=flete:4200:PI-001:https:\/\/signed\/flete.pdf,vep:150000:PI-001:sin/)).toBeInTheDocument();
     expect(mockGetSignedUrl).toHaveBeenCalledWith("documentos-movara", "logistica/e1/flete.pdf");
+  });
+
+  it("vendedor: no ve costos, pagos ni rentabilidad, ni documentos financieros (ni se consultan ni se firman)", async () => {
+    mockGetAdminUser.mockResolvedValueOnce({ id: "v1", nombre: "Vera", email: "v@x.com", rol: "vendedor" });
+    mockFindUnique.mockResolvedValueOnce({
+      ...ENVIO_BASE,
+      costoFlete: 7700,
+      unidades: [{ id: "u1", numeroUnidad: "MOV-1", modelo: null, estadoFabricacion: "embarcado", createdAt: new Date(), cliente: { nombre: "Ana" } }],
+      documentos: [
+        { id: "d1", seccion: "04_produccion", tipoDocumento: "pi", nombre: "pi.pdf", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "envios/e1/pi.pdf" },
+        { id: "d2", seccion: "04_produccion", tipoDocumento: "cotizacion", nombre: "gemmia.pdf", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "envios/e1/gemmia.pdf" },
+        { id: "d3", seccion: "04_produccion", tipoDocumento: "fotos", nombre: "fotos.jpg", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "envios/e1/fotos.jpg" },
+        { id: "d4", seccion: "05_embarque", tipoDocumento: null, nombre: "viejo.pdf", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "envios/e1/viejo.pdf" },
+      ],
+    });
+    render(await EnvioDetailPage({ params: Promise.resolve({ id: "e1" }) }));
+    expect(screen.getByText(/Documentos: 1/)).toHaveTextContent("[fotos.jpg] tipos=fotos,inspeccion");
+    expect(screen.queryByText(/puede eliminar/)).not.toBeInTheDocument();
+    expect(mockGetSignedUrl).toHaveBeenCalledTimes(1);
+    expect(mockGetSignedUrl).toHaveBeenCalledWith("documentos-movara", "envios/e1/fotos.jpg");
+    expect(screen.getByText(/EnvioDetailForm/)).toHaveTextContent("sin-costos flete=null");
+    expect(screen.queryByText(/CostosLogisticaSection/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/CostoPrecioTabla/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/PagosEnvioSection/)).not.toBeInTheDocument();
+    expect(mockCostosFindMany).not.toHaveBeenCalled();
+    expect(mockAcuerdosFindMany).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/7700|7\.700/);
+  });
+
+  it("admin: ve costos, la tabla de precio/ganancia y los pagos del envío; todos los documentos", async () => {
+    mockGetAdminUser.mockResolvedValueOnce({ id: "a1", nombre: "Admin", email: "a@x.com", rol: "admin" });
+    mockFindUnique.mockResolvedValueOnce({
+      ...ENVIO_BASE,
+      documentos: [
+        { id: "d1", seccion: "04_produccion", tipoDocumento: "pi", nombre: "pi.pdf", descripcion: null, subidoPor: "a@x.com", createdAt: new Date(), url: "envios/e1/pi.pdf" },
+      ],
+    });
+    render(await EnvioDetailPage({ params: Promise.resolve({ id: "e1" }) }));
+    expect(screen.getByText(/Documentos: 1/)).toHaveTextContent("[pi.pdf]");
+    expect(screen.getByText(/CostosLogisticaSection/)).toBeInTheDocument();
+    expect(screen.getByText(/PagosEnvioSection planes=0/)).toBeInTheDocument();
+    expect(mockAcuerdosFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { envioId: "e1" } }));
   });
 });

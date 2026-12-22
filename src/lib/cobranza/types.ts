@@ -19,11 +19,17 @@ export type MovimientoDetalle = {
   comprobanteSignedUrl: string | null;
   notas: string | null;
   registradoPor: string;
+  /** La fecha es provisoria (ej. un depósito cargado sin su fecha real). */
+  fechaAConfirmar?: boolean;
 };
 
 export type AcuerdoConDetalle = {
   id: string;
-  unidadId: string;
+  /** Plan de una unidad; null si es un plan de un envío (ver envioId). */
+  unidadId: string | null;
+  /** Plan de un envío (pagos que cubren varias casas, ej. la PI de fábrica). */
+  envioId?: string | null;
+  envioCodigo?: string | null;
   unidadNumero: string | null;
   unidadModelo: string | null;
   unidadEstado: string;

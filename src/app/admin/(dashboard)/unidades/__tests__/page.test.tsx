@@ -1,4 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+const { mockGetAdminUser } = vi.hoisted(() => ({
+  mockGetAdminUser: vi.fn(async () => ({ id: "a1", nombre: "Admin", email: "a@x.com", rol: "admin" })),
+}));
+vi.mock("@/lib/admin/current-user", () => ({ getAdminUser: mockGetAdminUser }));
+vi.mock("@/lib/casa/derivados-db", () => ({ guardarDerivadosUnidad: vi.fn(async () => ({ codigoConfiguracion: "F38", textoBusqueda: "" })), completarDerivadosPendientes: vi.fn(async () => 0) }));
 import { render, screen } from "@testing-library/react";
 
 const { mockFindManyUnidad, mockCountUnidad, mockFindManyCliente, mockFindManyEnvio, mockFindManyMovimiento } =
@@ -120,6 +125,29 @@ describe("AdminUnidadesPage", () => {
     expect(screen.getByRole("option", { name: "Envío 123456" })).toBeInTheDocument();
   });
 
+  it("buscador y estado comercial: cada palabra tiene que estar en el texto de búsqueda (sin tildes)", async () => {
+    mockFindManyUnidad.mockResolvedValueOnce([
+      {
+        id: "u2357", clienteId: "c1", numeroUnidad: "MOV-UNIDAD-2026-011", numeroFabrica: "2357", modelo: "Flex 38",
+        codigoConfiguracion: "F38-BLA-NEG-SPC8912-L", estadoComercial: "reservada", estadoFabricacion: "produccion_completa",
+        createdAt: new Date("2026-12-20T00:00:00.000Z"), fechaEntrega: null, localidadDestino: null, provinciaDestino: null,
+        precioCliente: null, cliente: { nombre: "Stock" }, envio: null,
+      },
+    ]);
+    render(await AdminUnidadesPage({ searchParams: Promise.resolve({ q: " Blanco  Bañera ", comercial: "reservada" }) }));
+    const where = mockFindManyUnidad.mock.calls[0][0].where;
+    expect(where).toMatchObject({ estadoComercial: "reservada", AND: [{ textoBusqueda: { contains: "blanco" } }, { textoBusqueda: { contains: "banera" } }] });
+    expect(screen.getByText("F38-BLA-NEG-SPC8912-L")).toBeInTheDocument();
+    expect(screen.getByText("Fábrica 2357")).toBeInTheDocument();
+    expect(screen.getAllByText("Reservada").length).toBeGreaterThan(0);
+    expect(screen.getByRole("searchbox")).toHaveValue(" Blanco  Bañera ");
+  });
+
+  it("un estado comercial desconocido no filtra", async () => {
+    render(await AdminUnidadesPage({ searchParams: Promise.resolve({ comercial: "regalada" }) }));
+    expect(mockFindManyUnidad.mock.calls[0][0].where).not.toHaveProperty("estadoComercial");
+  });
+
   it("lista las unidades con destino, precio y fallback '—' cuando faltan datos", async () => {
     mockFindManyUnidad.mockResolvedValueOnce([
       {
@@ -203,6 +231,23 @@ describe("AdminUnidadesPage", () => {
     render(await AdminUnidadesPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByText("Registrar pago a fábrica")).toBeInTheDocument();
     expect(screen.getByText("Activar garantía")).toBeInTheDocument();
+  });
+
+  it("vendedor: sin columnas de cobranza (Cobrado / Fecha último cobro) y sin consultarla; el precio pactado sí", async () => {
+    mockGetAdminUser.mockResolvedValueOnce({ id: "v1", nombre: "Vera", email: "v@x.com", rol: "vendedor" });
+    mockFindManyUnidad.mockResolvedValueOnce([
+      {
+        id: "u1", clienteId: "c1", numeroUnidad: "MOV-UNIDAD-2026-001", modelo: "Flex 38", estadoFabricacion: "en_produccion",
+        createdAt: new Date("2026-01-01T00:00:00.000Z"), fechaEntrega: null, localidadDestino: null, provinciaDestino: null,
+        precioCliente: 26390, cliente: { nombre: "Juan" }, envio: null,
+      },
+    ]);
+    mockCountUnidad.mockResolvedValueOnce(1);
+    render(await AdminUnidadesPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.queryByText("Cobrado")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fecha último cobro")).not.toBeInTheDocument();
+    expect(mockFindManyMovimiento).not.toHaveBeenCalled();
+    expect(screen.getByText("USD 26.390")).toBeInTheDocument();
   });
 
   it("muestra 'Cobrado' (suma de cobros en USD) y 'Fecha último cobro' por unidad", async () => {

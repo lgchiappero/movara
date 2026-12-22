@@ -48,7 +48,14 @@ export const CONCEPTO_LOGISTICA_LABELS: Record<ConceptoLogistica, string> = {
   otro: "Otro",
 };
 
-export const ESTADO_COSTO_OPTIONS = ["pagado", "pendiente"] as const;
+/** "no_aplica": costo sin pago propio — se paga por un plan de pago (ej. la
+ * mercadería de la PI) o todavía está cotizado. No suma a "por pagar" ni vence. */
+export const ESTADO_COSTO_OPTIONS = ["pagado", "pendiente", "no_aplica"] as const;
+export const ESTADO_COSTO_LABELS: Record<(typeof ESTADO_COSTO_OPTIONS)[number], string> = {
+  pagado: "Pagado",
+  pendiente: "Pendiente",
+  no_aplica: "Sin pago propio",
+};
 export type EstadoCosto = (typeof ESTADO_COSTO_OPTIONS)[number];
 
 export const CONCEPTO_LABELS: Record<ConceptoCobro | ConceptoPago, string> = {

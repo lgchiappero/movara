@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/components/admin/casa/FichaCasaForm", () => ({ default: ({ modo }: { modo: string }) => <div>FichaCasaForm {modo}</div> }));
 import { render, screen } from "@testing-library/react";
 
 const { mockFindUnique, mockFindManyUsers, mockFindManyDocs, mockNotFound, mockGetSignedUrl, mockGetAdminUser } = vi.hoisted(() => ({

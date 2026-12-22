@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { getAdminUser } from "@/lib/admin/current-user";
 import { archivoDelFormulario } from "@/lib/admin/subidas";
 import { seccionEnvioKeys } from "@/lib/envios/constantes";
+import { isAdmin } from "@/lib/admin/roles";
+import { esTipoDocumento, puedeVerDocumento, SOLO_ADMIN_DOCUMENTO } from "@/lib/documentos/tipos";
 
 export async function POST(
   req: NextRequest,
@@ -32,6 +34,17 @@ export async function POST(
     return NextResponse.json({ error: "Sección inválida" }, { status: 400 });
   }
 
+  const tipoCrudo = form.get("tipoDocumento");
+  const tipoDocumento = typeof tipoCrudo === "string" && tipoCrudo ? tipoCrudo : null;
+  if (tipoDocumento !== null && !esTipoDocumento(tipoDocumento)) {
+    return NextResponse.json({ error: "Tipo de documento inválido" }, { status: 400 });
+  }
+  // Los documentos financieros (y los de envío sin tipo, que son de
+  // producción, embarque y despacho) los sube solo el administrador.
+  if (!puedeVerDocumento(isAdmin(session.rol), "envio", { tipoDocumento, seccion: String(seccion) })) {
+    return NextResponse.json({ error: SOLO_ADMIN_DOCUMENTO }, { status: 403 });
+  }
+
   const archivo = await archivoDelFormulario(form, "file", "envios", envioId);
   if (!archivo.ok) {
     return NextResponse.json({ error: archivo.error }, { status: archivo.status });
@@ -49,6 +62,7 @@ export async function POST(
       descripcion: typeof descripcion === "string" && descripcion.trim() ? descripcion.trim() : null,
       url: path,
       tipo,
+      tipoDocumento,
       subidoPor: session.email,
     },
   });

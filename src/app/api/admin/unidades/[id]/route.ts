@@ -6,6 +6,7 @@ import { calcularGarantiaFechaFin } from "@/lib/pedido/garantia";
 import { getAdminUser } from "@/lib/admin/current-user";
 import { isAdmin } from "@/lib/admin/roles";
 import { recalcularClientes } from "@/lib/clientes/servicio";
+import { guardarDerivadosUnidad } from "@/lib/casa/derivados-db";
 
 // Datos mínimos de una unidad para autocompletar formularios (ej: modal
 // "Nuevo cobro" → cliente y precio acordado).
@@ -54,6 +55,12 @@ export async function PATCH(
     where: { unidadId: id, estado: "confirmado" },
     select: { id: true },
   });
+  // Costos de transporte y grúa: los cambia solo un administrador.
+  const sesion = await getAdminUser();
+  if (!sesion || !isAdmin(sesion.rol)) {
+    delete parsed.data.costoTransporteNacional;
+    delete parsed.data.costoGrua;
+  }
   const { garantiaActivada, garantiaInicio, ...resto } = parsed.data;
   const data = reciboConfirmado
     ? resto
@@ -76,6 +83,8 @@ export async function PATCH(
       if (anterior && anterior.clienteId !== actualizada.clienteId) {
         await recalcularClientes(tx, [anterior.clienteId, actualizada.clienteId]);
       }
+      // Nº de fábrica, color, modelo o notas cambian el código y la búsqueda.
+      await guardarDerivadosUnidad(tx, id);
       return actualizada;
     });
     return NextResponse.json({ ok: true, unidad });

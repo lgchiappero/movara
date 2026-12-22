@@ -168,7 +168,7 @@ export function PlanDePago({
             </p>
           ) : (
             <p className="text-xs text-stone-400 mt-0.5">
-              Unidad {plan.unidadNumero ?? "sin número"} · {plan.clienteNombre}
+              {plan.unidadId ? `Unidad ${plan.unidadNumero ?? "sin número"} · ${plan.clienteNombre}` : `Envío ${plan.envioCodigo ?? "sin código"} · cubre todas sus casas`}
             </p>
           )}
         </div>
@@ -294,7 +294,12 @@ export function PlanDePago({
                   const concepto = cuota?.descripcion ?? plan.descripcion ?? "Sin cuota específica";
                   return (
                     <tr key={pago.id} className="border-b border-[#F0F0F0] last:border-0">
-                      <td className="px-3 py-2 text-[#2F2F2F] font-medium whitespace-nowrap">{formatFecha(pago.fecha)}</td>
+                      <td className="px-3 py-2 text-[#2F2F2F] font-medium whitespace-nowrap">
+                        {formatFecha(pago.fecha)}
+                        {pago.fechaAConfirmar && (
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-bold">a confirmar</span>
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-stone-600">{concepto}</td>
                       <td className="px-3 py-2 text-stone-600 whitespace-nowrap">{formatMoneda(pago.importe, plan.moneda)}</td>
                       <td className="px-3 py-2 text-stone-600 whitespace-nowrap">

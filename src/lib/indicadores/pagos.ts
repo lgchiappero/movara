@@ -52,12 +52,12 @@ export function pagosVencidos(planes: AcuerdoConDetalle[], costos: CostoLogistic
       key: `plan|${plan.id}`,
       origen: "plan",
       tipo: CONCEPTO_LABELS[plan.concepto as keyof typeof CONCEPTO_LABELS] ?? plan.concepto,
-      referencia: plan.unidadNumero ?? "Unidad sin número",
+      referencia: plan.unidadId ? (plan.unidadNumero ?? "Unidad sin número") : `Envío ${plan.envioCodigo ?? "sin código"}`,
       contraparte: plan.contraparte,
       vencimiento: vencidas.map(({ venc }) => claveSoloFecha(venc!)).sort()[0],
       moneda: plan.moneda,
       saldo: vencidas.reduce((acc, { c }) => acc + c.restante, 0),
-      href: `/admin/unidades/${plan.unidadId}`,
+      href: plan.unidadId ? `/admin/unidades/${plan.unidadId}` : `/admin/envios/${plan.envioId}`,
     });
   }
   for (const costo of costos) {
@@ -109,7 +109,8 @@ export function metricasPagos(
   for (const c of costos) {
     if (c.estado === "pagado") {
       if (enMes(c.fecha)) sumarMonto(pagadoMes, c.moneda, c.importe);
-    } else {
+    } else if (c.estado === "pendiente") {
+      // "no_aplica": costo sin pago propio (se paga por un plan o está cotizado).
       sumarMonto(porPagar, c.moneda, c.importe);
     }
   }

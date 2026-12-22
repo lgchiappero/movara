@@ -2,7 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { estadoPedidoOptions, estadoPedidoLabels } from "@/lib/pedido/estado-pedido";
 import { getAdminUser } from "@/lib/admin/current-user";
-import { isAllowedForRole } from "@/lib/admin/roles";
+import { isAdmin, isAllowedForRole } from "@/lib/admin/roles";
 import { ADMIN_NAV_ITEMS } from "@/lib/admin/nav-items";
 import {
   estadoFabricacionOptions,
@@ -20,7 +20,7 @@ import UnidadesEnMovimientoGrid, {
 } from "@/components/admin/UnidadesEnMovimientoGrid";
 import { calcularRangoPeriodo } from "@/lib/cobranza/periodo";
 import { filasPorUnidad, metricasPlanes } from "@/lib/cobranza/planes-unidad";
-import { serializeAcuerdo } from "@/lib/cobranza/serialize";
+import { esDeUnidad, serializeAcuerdo } from "@/lib/cobranza/serialize";
 import { COSTO_INCLUDE, serializeCosto } from "@/lib/cobranza/logistica";
 import {
   diasHastaSoloFecha,
@@ -131,6 +131,9 @@ export default async function AdminDashboardPage() {
     movimientos: { orderBy: { fecha: "desc" as const } },
   };
 
+  // La sesión primero: al vendedor no se le consultan cobros, pagos ni costos.
+  const sesionDash = await getAdminUser();
+  const consultarFinanzas = !!sesionDash && isAdmin(sesionDash.rol);
   const [
     leadsHoy,
     leadsEnNegociacion,
@@ -160,7 +163,7 @@ export default async function AdminDashboardPage() {
     db.lead.count({ where: whereIndicadorLead("en_negociacion", now) }),
     db.lead.count({ where: whereIndicadorLead("ganados_mes", now) }),
     db.configuracionPedido.groupBy({ by: ["estadoPedido"], _count: { _all: true } }),
-    getAdminUser(),
+    Promise.resolve(sesionDash),
     db.unidad.findMany({
       where: whereIndicadorUnidad("activas", now),
       include: {
@@ -209,9 +212,9 @@ export default async function AdminDashboardPage() {
     db.unidad.count({ where: whereIndicadorUnidad("entregadas_mes", now) }),
     // Bloque Financiero y alertas de cobros/pagos: los planes completos, para
     // calcular con las mismas funciones que /admin/cobranza y /admin/pagos.
-    db.acuerdoPago.findMany({ where: { tipo: "cobro" }, include }),
-    db.acuerdoPago.findMany({ where: { tipo: "pago" }, include }),
-    db.costoLogistica.findMany({ include: COSTO_INCLUDE }),
+    consultarFinanzas ? db.acuerdoPago.findMany({ where: { tipo: "cobro" }, include }) : Promise.resolve([]),
+    consultarFinanzas ? db.acuerdoPago.findMany({ where: { tipo: "pago" }, include }) : Promise.resolve([]),
+    consultarFinanzas ? db.costoLogistica.findMany({ include: COSTO_INCLUDE }) : Promise.resolve([]),
     db.unidad.count({ where: whereIndicadorUnidad("aduana_demorada", now) }),
     db.configuracionPedido.count({ where: whereIndicadorPedido("sin_anticipo", now) }),
     db.lead.findMany({
@@ -228,9 +231,11 @@ export default async function AdminDashboardPage() {
   ]);
 
   const rol = session?.rol ?? "vendedor";
+  // Cobros, pagos y montos: solo administrador (el vendedor no los ve).
+  const esAdminDash = isAdmin(rol);
 
   // Cobros: las mismas filas por unidad que /admin/cobranza.
-  const acuerdosCobro = acuerdosCobroRaw.map(serializeAcuerdo);
+  const acuerdosCobro = acuerdosCobroRaw.map(serializeAcuerdo).filter(esDeUnidad);
   const unidadesConCobro = new Map(
     acuerdosCobro.map((a) => [
       a.unidadId,
@@ -300,10 +305,11 @@ export default async function AdminDashboardPage() {
     unidadesConFaltantes.length > 0 ||
     pedidosSinAnticipo > 0 ||
     unidadesEnAduanaLargas > 0 ||
-    unidadesCobroVencido > 0 ||
-    pagosVencidosFilas.length > 0 ||
-    unidadesVencenSemanaCobro > 0 ||
-    (mesAnteriorCierre === null && mesAnteriorTuvoMovimientos > 0);
+    (esAdminDash &&
+      (unidadesCobroVencido > 0 ||
+        pagosVencidosFilas.length > 0 ||
+        unidadesVencenSemanaCobro > 0 ||
+        (mesAnteriorCierre === null && mesAnteriorTuvoMovimientos > 0)));
 
   const accesosRapidos = ADMIN_NAV_ITEMS.filter(
     (item) => item.href !== "/admin" && isAllowedForRole(rol, item.href)
@@ -377,7 +383,7 @@ export default async function AdminDashboardPage() {
                 </Link>
               </li>
             )}
-            {unidadesCobroVencido > 0 && (
+            {esAdminDash && unidadesCobroVencido > 0 && (
               <li className="flex items-center justify-between gap-3">
                 <span>
                   <strong>{unidadesCobroVencido}</strong> unidad{unidadesCobroVencido === 1 ? "" : "es"} con cuotas de
@@ -388,7 +394,7 @@ export default async function AdminDashboardPage() {
                 </Link>
               </li>
             )}
-            {pagosVencidosFilas.length > 0 && (
+            {esAdminDash && pagosVencidosFilas.length > 0 && (
               <li className="flex items-center justify-between gap-3">
                 <span>
                   <strong>{pagosVencidosFilas.length}</strong> pago{pagosVencidosFilas.length === 1 ? "" : "s"} a
@@ -400,7 +406,7 @@ export default async function AdminDashboardPage() {
                 </Link>
               </li>
             )}
-            {unidadesVencenSemanaCobro > 0 && (
+            {esAdminDash && unidadesVencenSemanaCobro > 0 && (
               <li className="flex items-center justify-between gap-3">
                 <span>
                   <strong>{unidadesVencenSemanaCobro}</strong> unidad{unidadesVencenSemanaCobro === 1 ? "" : "es"} con
@@ -412,7 +418,7 @@ export default async function AdminDashboardPage() {
                 </Link>
               </li>
             )}
-            {mesAnteriorCierre === null && mesAnteriorTuvoMovimientos > 0 && (
+            {esAdminDash && mesAnteriorCierre === null && mesAnteriorTuvoMovimientos > 0 && (
               <li className="flex items-center justify-between gap-3">
                 <span>
                   Período {MESES_LABEL[mesAnteriorNum - 1]} {anioAnterior} sin cerrar
@@ -485,6 +491,7 @@ export default async function AdminDashboardPage() {
             },
           ]}
         />
+        {esAdminDash && (
         <KpiColumn
           title="💰 Financiero"
           items={[
@@ -509,6 +516,7 @@ export default async function AdminDashboardPage() {
             { label: "Por pagar", value: formatMontos(pagos.porPagar, 0), href: "/admin/pagos" },
           ]}
         />
+        )}
       </div>
 
       {/* 4. Pipeline activo */}

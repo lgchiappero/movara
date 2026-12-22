@@ -107,6 +107,7 @@ describe("PATCH /api/admin/configuraciones/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.RESEND_API_KEY = "re_test";
+    mockGetAdminUser.mockResolvedValue({ id: "a1", nombre: "Admin", email: "a@x.com", rol: "admin" });
     mockFindUnique.mockResolvedValue({
       estadoPedido: "consulta",
       clienteEmail: CONFIG_BASE.clienteEmail,
@@ -318,6 +319,33 @@ describe("PATCH /api/admin/configuraciones/[id]", () => {
     mockUpdate.mockRejectedValueOnce(new Error("db down"));
     const res = await PATCH(makeRequest(BASE), { params: Promise.resolve({ id: "p1" }) });
     expect(res.status).toBe(500);
+  });
+
+  it("vendedor: conserva los costos guardados (no los pisa con lo que mande) y no recibe costos ni margen", async () => {
+    mockGetAdminUser.mockResolvedValue({ id: "v1", nombre: "Vera", email: "v@x.com", rol: "vendedor" });
+    const guardados = {
+      costoProveedor: 14000, costoFlete: 900, costoAduana: 800, costoOtros: 100, montoPI: 14000,
+      fechaPIPagado: new Date("2026-10-30"), gastosDespachante: 580, impuestosAduana: 3000, gastosPortuarios: 1400,
+      costoGruaDescarga: 0, costoTransporteLocal: 1600,
+    };
+    mockFindUnique.mockImplementation(async (args: { select?: Record<string, boolean> }) =>
+      args?.select && "costoProveedor" in args.select ? guardados : { estadoPedido: "consulta", clienteEmail: CONFIG_BASE.clienteEmail, clienteNombre: CONFIG_BASE.clienteNombre },
+    );
+    mockUpdate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...CONFIG_BASE, ...data }));
+    const res = await PATCH(makeRequest({ ...BASE, precioFinal: 30000, costoProveedor: 1, costoFlete: 1, montoPI: 1 }), {
+      params: Promise.resolve({ id: "p1" }),
+    });
+    expect(res.status).toBe(200);
+    const data = mockUpdate.mock.calls[0][0].data;
+    expect(data.costoProveedor).toBe(14000);
+    expect(data.costoFlete).toBe(900);
+    expect(data.montoPI).toBe(14000);
+    expect(data.costoTotal).toBe(15800);
+    const json = await res.json();
+    for (const campo of ["costoProveedor", "costoFlete", "montoPI", "costoTotal", "margenUSD", "margenPorcentaje", "gastosDespachante"]) {
+      expect(json.config).not.toHaveProperty(campo);
+    }
+    expect(json.config.id).toBe("p1");
   });
 });
 

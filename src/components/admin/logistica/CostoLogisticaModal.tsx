@@ -5,12 +5,18 @@ import { enviarFormularioConArchivos, mensajeDeError } from "@/lib/admin/subida-
 import { TIPOS_MOVARA } from "@/lib/admin/tipos-archivo";
 import FileUpload from "@/components/admin/ui/FileUpload";
 import { useSubidaArchivos } from "@/components/admin/ui/useSubidaArchivos";
+import { ESTADO_COSTO_LABELS, MONEDA_OPTIONS } from "@/lib/cobranza/constantes";
 import {
-  CONCEPTO_LOGISTICA_OPTIONS,
-  CONCEPTO_LOGISTICA_LABELS,
-  MONEDA_OPTIONS,
-  type ConceptoLogistica,
-} from "@/lib/cobranza/constantes";
+  CERTEZAS,
+  ETIQUETA_CERTEZA,
+  ETIQUETA_TIPO_COSTO,
+  TIPOS_COSTO,
+  TIPOS_RECUPERABLES,
+  esTipoCosto,
+  tipoDesdeConcepto,
+  type Certeza,
+  type TipoCosto,
+} from "@/lib/costos/tipos";
 import { prorratear, type CostoLogisticaRow } from "@/lib/cobranza/logistica";
 import { useToast } from "@/components/admin/Toast";
 import SearchableSelect from "@/components/admin/SearchableSelect";
@@ -26,9 +32,7 @@ function hoyISODate(): string {
   return hoyAR(); // hoy en Argentina (en UTC, de 21 a 24 h ya es mañana)
 }
 
-function esConcepto(c: string): c is ConceptoLogistica {
-  return (CONCEPTO_LOGISTICA_OPTIONS as readonly string[]).includes(c);
-}
+type EstadoCosto = "pagado" | "pendiente" | "no_aplica";
 
 export function etiquetaEnvio(e: { numeroPI: string | null; numeroContenedor: string | null }): string {
   return `${e.numeroPI ?? "Sin PI"} · ${e.numeroContenedor ?? "sin contenedor"}`;
@@ -40,6 +44,8 @@ export default function CostoLogisticaModal({
   envios,
   envioIdInicial,
   costo,
+  unidades = [],
+  documentos = [],
   onClose,
   onSaved,
 }: {
@@ -47,20 +53,33 @@ export default function CostoLogisticaModal({
   envioIdInicial?: string;
   /** Si viene, se edita este costo. */
   costo?: CostoLogisticaRow;
+  /** Casas del envío, para asignarles un costo entero (su mercadería, su instalación). */
+  unidades?: { id: string; nombre: string }[];
+  /** Documentos del envío, para elegir el documento de origen. */
+  documentos?: { id: string; nombre: string }[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { showSuccess, showError } = useToast();
   const [envioId, setEnvioId] = useState(costo?.envioId ?? envioIdInicial ?? "");
-  const [concepto, setConcepto] = useState<ConceptoLogistica>(costo && esConcepto(costo.concepto) ? costo.concepto : "flete");
+  const tipoInicial: TipoCosto = costo ? (esTipoCosto(costo.tipo) ? costo.tipo : tipoDesdeConcepto(costo.concepto)) : "flete_maritimo";
+  const [tipo, setTipo] = useState<TipoCosto>(tipoInicial);
+  const [recuperable, setRecuperable] = useState(costo?.recuperable ?? TIPOS_RECUPERABLES.includes(tipoInicial));
+  const [certeza, setCerteza] = useState<Certeza>(costo?.certeza === "estimado" || costo?.certeza === "cotizado" ? costo.certeza : "real");
+  const [tipoCambio, setTipoCambio] = useState(costo?.tipoCambio ? String(costo.tipoCambio) : "");
+  const [documentoId, setDocumentoId] = useState(costo?.documentoId ?? "");
+  // Reparto: "" = según el tipo · "iguales" = partes iguales (guarda el prorrateo) · id de una casa.
+  const [reparto, setReparto] = useState(
+    costo?.prorrateado ? (costo.prorrateos.length === 1 && unidades.length > 1 ? costo.prorrateos[0].unidadId : "iguales") : "",
+  );
   const [descripcion, setDescripcion] = useState(costo?.descripcion ?? "");
   const [moneda, setMoneda] = useState<"USD" | "ARS">(costo?.moneda === "ARS" ? "ARS" : "USD");
   const [importe, setImporte] = useState(costo ? String(costo.importe) : "");
   const [fecha, setFecha] = useState(costo ? costo.fecha.slice(0, 10) : hoyISODate());
-  const [estado, setEstado] = useState<"pagado" | "pendiente">(costo?.estado === "pendiente" ? "pendiente" : "pagado");
+  const [estado, setEstado] = useState<EstadoCosto>(costo?.estado === "pendiente" || costo?.estado === "no_aplica" ? costo.estado : "pagado");
   const comprobante = useSubidaArchivos();
   const [notas, setNotas] = useState(costo?.notas ?? "");
-  const [prorratearCosto, setProrratearCosto] = useState(costo?.prorrateado ?? false);
+  const prorratearCosto = reparto === "iguales";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -84,7 +103,12 @@ export default function CostoLogisticaModal({
     try {
       const form = new FormData();
       if (!costo) form.set("envioId", envioId);
-      form.set("concepto", concepto);
+      form.set("tipo", tipo);
+      form.set("recuperable", String(recuperable));
+      form.set("certeza", certeza);
+      if (moneda === "ARS") form.set("tipoCambio", tipoCambio);
+      form.set("documentoId", documentoId);
+      form.set("asignarA", reparto && reparto !== "iguales" ? reparto : "");
       form.set("descripcion", descripcion.trim());
       form.set("moneda", moneda);
       form.set("importe", importe);
@@ -165,11 +189,19 @@ export default function CostoLogisticaModal({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
-              <span className={labelClass}>Concepto</span>
-              <select value={concepto} onChange={(e) => setConcepto(e.target.value as ConceptoLogistica)} className={inputClass}>
-                {CONCEPTO_LOGISTICA_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {CONCEPTO_LOGISTICA_LABELS[c]}
+              <span className={labelClass}>Tipo de costo</span>
+              <select
+                value={tipo}
+                onChange={(e) => {
+                  const t = e.target.value as TipoCosto;
+                  setTipo(t);
+                  setRecuperable(TIPOS_RECUPERABLES.includes(t));
+                }}
+                className={inputClass}
+              >
+                {TIPOS_COSTO.map((t) => (
+                  <option key={t} value={t}>
+                    {ETIQUETA_TIPO_COSTO[t]}
                   </option>
                 ))}
               </select>
@@ -201,10 +233,50 @@ export default function CostoLogisticaModal({
             </label>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className={labelClass}>Certeza</span>
+              <select value={certeza} onChange={(e) => setCerteza(e.target.value as Certeza)} className={inputClass}>
+                {CERTEZAS.map((c) => (
+                  <option key={c} value={c}>
+                    {ETIQUETA_CERTEZA[c]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {moneda === "ARS" ? (
+              <label className="block space-y-1">
+                <span className={labelClass}>Tipo de cambio (ARS por USD)</span>
+                <input type="number" min="0" step="0.01" value={tipoCambio} onChange={(e) => setTipoCambio(e.target.value)} className={inputClass} placeholder="Vacío: el de referencia" />
+              </label>
+            ) : (
+              <span />
+            )}
+          </div>
+
+          <label className="flex items-center gap-2 text-sm text-[#2F2F2F]">
+            <input type="checkbox" checked={recuperable} onChange={(e) => setRecuperable(e.target.checked)} />
+            Recuperable (crédito fiscal: no entra en el costo para el precio)
+          </label>
+
+          {documentos.length > 0 && (
+            <label className="block space-y-1">
+              <span className={labelClass}>Documento de origen</span>
+              <select value={documentoId} onChange={(e) => setDocumentoId(e.target.value)} className={inputClass}>
+                <option value="">Sin documento</option>
+                {documentos.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <fieldset className="space-y-1">
             <legend className={labelClass}>Estado</legend>
-            <div className="flex gap-2">
-              {(["pagado", "pendiente"] as const).map((e) => (
+            <div className="flex flex-wrap gap-2">
+              {(["pagado", "pendiente", "no_aplica"] as const).map((e) => (
                 <label
                   key={e}
                   className={`px-4 py-2 rounded-lg text-sm font-bold cursor-pointer transition-colors ${
@@ -212,7 +284,7 @@ export default function CostoLogisticaModal({
                   }`}
                 >
                   <input type="radio" name="estado-costo" value={e} checked={estado === e} onChange={() => setEstado(e)} className="sr-only" />
-                  {e === "pagado" ? "Pagado" : "Pendiente"}
+                  {ESTADO_COSTO_LABELS[e]}
                 </label>
               ))}
             </div>
@@ -226,24 +298,27 @@ export default function CostoLogisticaModal({
             />
           )}
 
-          <label className="flex items-start gap-2 rounded-xl border border-[#E5E5E5] p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={prorratearCosto}
-              onChange={(e) => setProrratearCosto(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span className="text-sm">
-              <span className="font-medium text-[#2F2F2F]">Prorratear entre unidades del envío</span>
-              <span className="block text-xs text-stone-500">
-                {envio
-                  ? n > 0
-                    ? `${moneda} ${(Number(importe) || 0).toLocaleString("es-AR")} ÷ ${n} unidad${n === 1 ? "" : "es"} = ${moneda} ${(partes[0]?.importe ?? 0).toLocaleString("es-AR")} c/u`
-                    : "El envío no tiene unidades asignadas."
-                  : "Elegí un envío para ver el reparto."}
-              </span>
-            </span>
+          <label className="block space-y-1">
+            <span className={labelClass}>Reparto entre las casas</span>
+            <select value={reparto} onChange={(e) => setReparto(e.target.value)} className={inputClass} aria-label="Reparto entre las casas">
+              <option value="">Según el tipo (tributos según el FOB, el resto en partes iguales)</option>
+              <option value="iguales">Prorratear en partes iguales</option>
+              {unidades.map((u) => (
+                <option key={u.id} value={u.id}>
+                  Asignado a {u.nombre}
+                </option>
+              ))}
+            </select>
           </label>
+          {prorratearCosto && (
+            <p className="text-xs text-stone-500">
+              {envio
+                ? n > 0
+                  ? `${moneda} ${(Number(importe) || 0).toLocaleString("es-AR")} ÷ ${n} unidad${n === 1 ? "" : "es"} = ${moneda} ${(partes[0]?.importe ?? 0).toLocaleString("es-AR")} c/u`
+                  : "El envío no tiene unidades asignadas."
+                : "Elegí un envío para ver el reparto."}
+            </p>
+          )}
 
           <label className="block space-y-1">
             <span className={labelClass}>Notas</span>

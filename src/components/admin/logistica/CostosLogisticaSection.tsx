@@ -15,25 +15,30 @@ export default function CostosLogisticaSection({
   envio,
   costos,
   rol,
+  unidades,
+  documentos,
 }: {
   envio: EnvioOpcion;
   costos: CostoLogisticaRow[];
   rol: string;
+  /** Casas del envío (para asignarles un costo) y documentos (origen del costo). */
+  unidades?: { id: string; nombre: string }[];
+  documentos?: { id: string; nombre: string }[];
 }) {
-  const { acciones, modales } = useAccionesLogistica([envio]);
+  const { acciones, modales } = useAccionesLogistica([envio], { unidades, documentos });
   const { pagado, pendiente } = totalesLogistica(costos);
   const hayPendiente = pendiente.USD > 0 || pendiente.ARS > 0;
 
   return (
     <div id="logistica" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold uppercase tracking-widest text-sage-600">Costos de logística internacional</h2>
+        <h2 className="text-sm font-bold uppercase tracking-widest text-sage-600">Costos del envío</h2>
         <button
           type="button"
           onClick={() => acciones.abrirNuevo(envio.id)}
           className="px-3 py-1.5 bg-[#D4B36A] hover:bg-[#c1a257] text-[#2F2F2F] font-bold text-sm rounded-lg transition-colors"
         >
-          + Nuevo costo de logística
+          + Nuevo costo
         </button>
       </div>
 

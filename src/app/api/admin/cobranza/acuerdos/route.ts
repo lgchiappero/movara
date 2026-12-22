@@ -20,9 +20,14 @@ export async function POST(req: NextRequest) {
   }
   const data = parsed.data;
 
-  const unidad = await db.unidad.findUnique({ where: { id: data.unidadId }, select: { id: true } });
-  if (!unidad) {
-    return NextResponse.json({ error: "Unidad no encontrada" }, { status: 404 });
+  if (data.envioId) {
+    const envio = await db.envio.findUnique({ where: { id: data.envioId }, select: { id: true } });
+    if (!envio) return NextResponse.json({ error: "Envío no encontrado" }, { status: 404 });
+  } else {
+    const unidad = await db.unidad.findUnique({ where: { id: data.unidadId }, select: { id: true } });
+    if (!unidad) {
+      return NextResponse.json({ error: "Unidad no encontrada" }, { status: 404 });
+    }
   }
 
   // Una unidad tiene UN solo plan de pago con el cliente — define cómo va
@@ -45,7 +50,8 @@ export async function POST(req: NextRequest) {
 
   const acuerdo = await db.acuerdoPago.create({
     data: {
-      unidadId: data.unidadId,
+      unidadId: data.unidadId ?? null,
+      envioId: data.envioId ?? null,
       tipo: data.tipo,
       concepto: data.concepto,
       descripcion: data.descripcion ?? null,

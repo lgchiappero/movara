@@ -40,8 +40,9 @@ export const unidadEditSchema = z.object({
   provinciaDestino: stringOrNull,
   localidadDestino: stringOrNull,
   direccionEntrega: stringOrNull,
-  costoTransporteNacional: numberOrNull,
-  costoGrua: numberOrNull,
+  // Costos: solo los manda (y los guarda) un administrador.
+  costoTransporteNacional: numberOrNull.optional(),
+  costoGrua: numberOrNull.optional(),
   fechaEntregaEstimada: dateOrNull,
   fechaEntrega: dateOrNull,
 

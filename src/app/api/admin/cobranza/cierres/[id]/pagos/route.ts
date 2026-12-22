@@ -44,7 +44,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const pagos = movimientos.map((m) => ({
     id: m.id,
     fecha: m.fecha.toISOString(),
-    unidadNumero: m.acuerdo.unidad.numeroUnidad,
+    unidadNumero: m.acuerdo.unidad?.numeroUnidad ?? null,
     contraparte: m.acuerdo.contraparte,
     tipo: m.acuerdo.tipo,
     concepto: m.acuerdo.concepto,

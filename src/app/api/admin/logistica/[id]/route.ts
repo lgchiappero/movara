@@ -5,7 +5,8 @@ import { isAdmin } from "@/lib/admin/roles";
 import { periodoEstaCerrado } from "@/lib/cobranza/periodo-cerrado";
 import { leerCostoLogistica } from "@/lib/cobranza/costo-logistica-form";
 import { archivoDelFormulario } from "@/lib/admin/subidas";
-import { prorratear } from "@/lib/cobranza/logistica";
+import { datosLineaCosto } from "@/lib/costos/linea-form";
+import { obtenerParametros } from "@/lib/costos/envio-db";
 
 const PERIODO_CERRADO = "Ese período ya está cerrado — no se pueden modificar pagos con esa fecha";
 
@@ -37,16 +38,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       fecha: true,
       estado: true,
       comprobanteUrl: true,
-      envio: { select: { unidades: { select: { id: true }, orderBy: { createdAt: "asc" } } } },
+      envio: { select: { unidades: { select: { id: true }, orderBy: { createdAt: "asc" } }, documentos: { select: { id: true } } } },
     },
   });
   if (!costo) {
     return NextResponse.json({ error: "Costo no encontrado" }, { status: 404 });
   }
-  const unidadIds = costo.envio.unidades.map((u) => u.id);
-  if (data.prorratear && unidadIds.length === 0) {
-    return NextResponse.json({ error: "El envío no tiene unidades para prorratear el costo" }, { status: 400 });
-  }
+  const linea = datosLineaCosto(data, costo.envio, (await obtenerParametros(db)).tipoCambioReferencia);
+  if (!linea.ok) return NextResponse.json({ error: linea.error }, { status: linea.status });
+  const { prorrateos, ...campos } = linea.value;
 
   const fecha = new Date(data.fecha);
   if (
@@ -66,7 +66,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     await tx.costoLogistica.update({
       where: { id },
       data: {
-        concepto: data.concepto,
+        ...campos,
         descripcion: data.descripcion ?? null,
         moneda: data.moneda,
         importe: data.importe,
@@ -74,14 +74,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         estado: data.estado,
         comprobanteUrl,
         notas: data.notas ?? null,
-        prorrateado: data.prorratear,
       },
     });
     await tx.prorrateoLogistica.deleteMany({ where: { costoId: id } });
-    if (data.prorratear) {
-      await tx.prorrateoLogistica.createMany({
-        data: prorratear(data.importe, unidadIds).map((p) => ({ costoId: id, ...p })),
-      });
+    if (prorrateos.length) {
+      await tx.prorrateoLogistica.createMany({ data: prorrateos.map((p) => ({ costoId: id, ...p })) });
     }
   });
 

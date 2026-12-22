@@ -3,6 +3,7 @@
 // jsdom trae su propio File/FormData, distintos de los que usa
 // NextRequest.formData() — mismo criterio que los otros routes con upload.
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/lib/costos/envio-db", async () => ({ obtenerParametros: async () => (await import("@/lib/costos/parametros")).PARAMETROS_POR_DEFECTO }));
 
 const { mockGetAdminUser, mockFindUniqueEnvio, mockCreateCosto, mockPeriodoCerrado, mockUpload } = vi.hoisted(() => ({
   mockGetAdminUser: vi.fn(),
@@ -99,9 +100,44 @@ describe("POST /api/admin/logistica — costo de logística internacional", () =
         notas: null,
         prorrateado: false,
         registradoPor: "a@x.com",
+        // Línea de costo: del concepto viejo sale el tipo; en USD el importe en USD es el mismo.
+        tipo: "flete_maritimo",
+        recuperable: false,
+        certeza: "real",
+        tipoCambio: null,
+        importeUSD: 4200,
+        documentoId: null,
       },
       select: { id: true },
     });
+  });
+
+  it("formulario nuevo: tipo, recuperable, certeza, pesos con tipo de cambio, documento y asignación a una casa", async () => {
+    mockFindUniqueEnvio.mockResolvedValueOnce({ id: "e1", unidades: [{ id: "u1" }, { id: "u2" }], documentos: [{ id: "d1" }] });
+    const res = await POST(
+      makeRequest({ ...CAMPOS, concepto: "", tipo: "flete_interno", certeza: "cotizado", moneda: "ARS", importe: "2800000", tipoCambio: "1400", documentoId: "d1", asignarA: "u2", estado: "no_aplica" }),
+    );
+    expect(res.status).toBe(201);
+    const data = mockCreateCosto.mock.calls[0][0].data;
+    expect(data).toMatchObject({ tipo: "flete_interno", concepto: "otro", recuperable: false, certeza: "cotizado", tipoCambio: 1400, importeUSD: 2000, documentoId: "d1", estado: "no_aplica", prorrateado: true });
+    expect(data.prorrateos).toEqual({ create: [{ unidadId: "u2", importe: 2800000 }] });
+  });
+
+  it("formulario nuevo: IVA de servicios es recuperable por defecto; pesos sin tipo de cambio usan el de referencia", async () => {
+    mockFindUniqueEnvio.mockResolvedValueOnce({ id: "e1", unidades: [{ id: "u1" }], documentos: [] });
+    await POST(makeRequest({ ...CAMPOS, concepto: "", tipo: "iva_servicios", moneda: "ARS", importe: "164500" }));
+    expect(mockCreateCosto.mock.calls[0][0].data).toMatchObject({ recuperable: true, tipoCambio: null });
+    expect(mockCreateCosto.mock.calls[0][0].data.importeUSD).toBeCloseTo(100, 6);
+  });
+
+  it("400: sin tipo ni concepto, documento o casa de otro envío", async () => {
+    expect((await POST(makeRequest({ ...CAMPOS, concepto: "" }))).status).toBe(400);
+    mockFindUniqueEnvio.mockResolvedValue({ id: "e1", unidades: [{ id: "u1" }], documentos: [{ id: "d1" }] });
+    const doc = await POST(makeRequest({ ...CAMPOS, documentoId: "otro" }));
+    expect(await doc.json()).toEqual({ error: "El documento de origen no es de este envío" });
+    const uni = await POST(makeRequest({ ...CAMPOS, asignarA: "otra" }));
+    expect(await uni.json()).toEqual({ error: "La unidad asignada no es de este envío" });
+    expect(mockCreateCosto).not.toHaveBeenCalled();
   });
 
   it("con prorratear=true crea un registro de costo por unidad del envío (partes iguales, centavos exactos)", async () => {

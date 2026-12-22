@@ -8,6 +8,7 @@
 // El "ahora" es las 23:30 del 30/11 en Argentina (en UTC ya es 1/12): los
 // "hoy" y "este mes" tienen que ser los argentinos.
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+vi.mock("@/lib/casa/derivados-db", () => ({ completarDerivadosPendientes: vi.fn(async () => 0), guardarDerivadosUnidad: vi.fn() }));
 import { render, screen, within } from "@testing-library/react";
 
 const AHORA = new Date("2026-12-01T02:30:00Z");

@@ -183,6 +183,6 @@ test.describe("Envíos — código, unidades con Nº de fábrica y color, costo 
     // Detalle de la unidad: Nº de fábrica y color editables.
     await page.goto(`/admin/unidades/${u2056}`);
     await expect(page.getByLabel("Nº de fábrica")).toHaveValue("2056");
-    await expect(page.getByLabel("Color")).toHaveValue("Grafito");
+    await expect(page.getByLabel("Color", { exact: true })).toHaveValue("Grafito");
   });
 });

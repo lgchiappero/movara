@@ -27,6 +27,8 @@ import { buscarPedidoTolerante } from "@/lib/admin/pedido-tolerante";
 import SeccionSegura from "@/components/admin/SeccionSegura";
 import { seccionSegura } from "@/components/admin/DatoNoDisponible";
 import { formatearFechaAR } from "@/lib/fecha-ar";
+import FichaCasaForm from "@/components/admin/casa/FichaCasaForm";
+import { leerFicha } from "@/lib/casa/ficha";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +63,8 @@ export default async function ConfiguracionDetailPage({
   const materiales = materialesDe(config.materiales);
 
   const session = await getAdminUser();
+  // Costos internos del pedido (proveedor, flete, PI, gastos): solo administrador.
+  const esAdminPedido = !!session && isAdmin(session.rol);
 
   const [vendedores, documentos] = await Promise.all([
     db.adminUser.findMany({
@@ -185,6 +189,12 @@ export default async function ConfiguracionDetailPage({
         </SeccionSegura>
       </div>
 
+      <div className="mb-6">
+        <SeccionSegura titulo="Ficha de la casa">
+          <FichaCasaForm endpoint={`/api/admin/configuraciones/${id}/ficha`} modo="pedido" initial={{ ficha: leerFicha(config.ficha) }} />
+        </SeccionSegura>
+      </div>
+
       <div className="bg-white rounded-2xl border border-[#E5E5E5] p-5 mb-6">
         <h2 className="text-sm font-bold uppercase tracking-widest text-sage-600 mb-4">
           Configuración completa
@@ -232,26 +242,26 @@ export default async function ConfiguracionDetailPage({
               fechaEntrega: config.fechaEntrega?.toISOString() ?? null,
               notasInternas: config.notasInternas,
               notasCliente: config.notasCliente,
-              costoProveedor: config.costoProveedor,
-              costoFlete: config.costoFlete,
-              costoAduana: config.costoAduana,
-              costoOtros: config.costoOtros,
+              costoProveedor: esAdminPedido ? config.costoProveedor : null,
+              costoFlete: esAdminPedido ? config.costoFlete : null,
+              costoAduana: esAdminPedido ? config.costoAduana : null,
+              costoOtros: esAdminPedido ? config.costoOtros : null,
 
               vendedorAsignado: config.vendedorAsignado,
               piProveedor: config.piProveedor,
-              fechaPIPagado: config.fechaPIPagado?.toISOString() ?? null,
-              montoPI: config.montoPI,
+              fechaPIPagado: esAdminPedido ? (config.fechaPIPagado?.toISOString() ?? null) : null,
+              montoPI: esAdminPedido ? config.montoPI : null,
 
               seguroTransporte: config.seguroTransporte,
               inspeccionFabrica: config.inspeccionFabrica,
               fotosDespachadas: config.fotosDespachadas,
               notasDespachador: config.notasDespachador,
-              gastosDespachante: config.gastosDespachante,
-              impuestosAduana: config.impuestosAduana,
-              gastosPortuarios: config.gastosPortuarios,
+              gastosDespachante: esAdminPedido ? config.gastosDespachante : null,
+              impuestosAduana: esAdminPedido ? config.impuestosAduana : null,
+              gastosPortuarios: esAdminPedido ? config.gastosPortuarios : null,
 
-              costoGruaDescarga: config.costoGruaDescarga,
-              costoTransporteLocal: config.costoTransporteLocal,
+              costoGruaDescarga: esAdminPedido ? config.costoGruaDescarga : null,
+              costoTransporteLocal: esAdminPedido ? config.costoTransporteLocal : null,
               instalacionFecha: config.instalacionFecha?.toISOString() ?? null,
               instalacionNotas: config.instalacionNotas,
               satisfaccionCliente: config.satisfaccionCliente,
@@ -262,6 +272,7 @@ export default async function ConfiguracionDetailPage({
             }}
             documentUrls={{ piUrl, comprobantePagoUrl, comprobanteSaldoUrl, seguroUrl, inspeccionUrl, fotosUrl }}
             vendedores={vendedores}
+            mostrarCostos={esAdminPedido}
           />
         </SeccionSegura>
 

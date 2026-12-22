@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/lib/casa/derivados-db", () => ({ guardarDerivadosUnidad: vi.fn(async () => ({ codigoConfiguracion: "F38", textoBusqueda: "" })), completarDerivadosPendientes: vi.fn(async () => 0) }));
 
 const { mockFindUnique, mockUpdate, mockDelete, mockCountAcuerdo, mockCountDocumento, mockGetAdminUser, mockReciboFindFirst, mockReciboDeleteMany, mockRecalcular } = vi.hoisted(() => ({
   mockReciboFindFirst: vi.fn().mockResolvedValue(null),
@@ -181,6 +182,21 @@ describe("PATCH /api/admin/unidades/[id]", () => {
     mockUpdate.mockRejectedValueOnce(new Error("db down"));
     const res = await PATCH(makeRequest(VALID), { params: Promise.resolve({ id: "u1" }) });
     expect(res.status).toBe(500);
+  });
+
+  it("vendedor: costo de transporte y grúa se ignoran; admin los guarda", async () => {
+    mockFindUnique.mockResolvedValue({ id: "u1", garantiaActivada: false, garantiaInicio: null, estadoComercial: "disponible", estadoFabricacion: "en_produccion", clienteId: "c1" });
+    mockGetAdminUser.mockResolvedValue({ id: "v1", nombre: "Vera", email: "v@x.com", rol: "vendedor" });
+    mockUpdate.mockResolvedValue({ id: "u1", ...VALID });
+    await PATCH(makeRequest({ ...VALID, costoTransporteNacional: 500, costoGrua: 300 }), params);
+    const dataVend = mockUpdate.mock.calls.at(-1)![0].data;
+    expect(dataVend).not.toHaveProperty("costoTransporteNacional");
+    expect(dataVend).not.toHaveProperty("costoGrua");
+    mockGetAdminUser.mockResolvedValue({ id: "a1", nombre: "Admin", email: "a@x.com", rol: "admin" });
+    await PATCH(makeRequest({ ...VALID, costoTransporteNacional: 500, costoGrua: 300 }), params);
+    const dataAdmin = mockUpdate.mock.calls.at(-1)![0].data;
+    expect(dataAdmin.costoTransporteNacional).toBe(500);
+    expect(dataAdmin.costoGrua).toBe(300);
   });
 });
 

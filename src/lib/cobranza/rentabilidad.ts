@@ -1,6 +1,7 @@
 import { margenPorcentaje } from "@/lib/cobranza/calc";
 import { categoriaCosto } from "@/lib/cobranza/pagos-unidad";
 import type { AcuerdoConDetalle } from "@/lib/cobranza/types";
+import { esDeUnidad } from "@/lib/cobranza/serialize";
 
 /** Parte de un costo de logística internacional (pagado, en USD) que le
  * tocó a una unidad por prorrateo. */
@@ -72,11 +73,13 @@ export function rentabilidadPorUnidad(
   const movidoEnPeriodo = (a: AcuerdoConDetalle) =>
     a.movimientos.filter((m) => enPeriodo(m.fecha)).reduce((acc, m) => acc + m.importe, 0);
 
-  for (const a of acuerdosCobro) {
+  // Los planes de un envío (ej. la PI de fábrica de varias casas) no se
+  // reparten acá: su costo por casa sale del cálculo de costos del envío.
+  for (const a of acuerdosCobro.filter(esDeUnidad)) {
     if (a.moneda !== "USD") continue;
     entrada(a).cobrado += movidoEnPeriodo(a);
   }
-  for (const a of acuerdosPago) {
+  for (const a of acuerdosPago.filter(esDeUnidad)) {
     if (a.moneda !== "USD") continue;
     const e = entrada(a);
     const monto = movidoEnPeriodo(a);

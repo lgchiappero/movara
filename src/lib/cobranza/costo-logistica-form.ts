@@ -10,7 +10,13 @@ export function leerCostoLogistica(form: FormData): Resultado<{ data: CostoLogis
     return typeof v === "string" ? v : undefined;
   };
   const parsed = costoLogisticaSchema.safeParse({
-    concepto: campo("concepto"),
+    concepto: campo("concepto") || undefined,
+    tipo: campo("tipo") || undefined,
+    recuperable: campo("recuperable") || undefined,
+    certeza: campo("certeza") || undefined,
+    tipoCambio: campo("tipoCambio"),
+    documentoId: campo("documentoId"),
+    asignarA: campo("asignarA"),
     descripcion: campo("descripcion") ?? null,
     moneda: campo("moneda"),
     importe: campo("importe"),
@@ -22,6 +28,7 @@ export function leerCostoLogistica(form: FormData): Resultado<{ data: CostoLogis
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos", status: 400 };
   }
+  if (!parsed.data.concepto && !parsed.data.tipo) return { ok: false, error: "Elegí el tipo de costo", status: 400 };
   const file = form.get("comprobante");
   const comprobante = file instanceof File && file.size > 0 ? file : null;
   // También si vino subido directo a Storage (archivos de más de 4,5 MB).

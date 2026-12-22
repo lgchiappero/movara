@@ -107,6 +107,7 @@ export default function UnidadDetailForm({
   clientes,
   envios,
   garantiaPorRecibo = null,
+  mostrarCostos = true,
 }: {
   id: string;
   initial: Unidad;
@@ -115,6 +116,8 @@ export default function UnidadDetailForm({
   /** Nº del Recibo en Conformidad confirmado que activó la garantía: si
    * existe, la garantía no se edita desde acá (el servidor tampoco la pisa). */
   garantiaPorRecibo?: string | null;
+  /** Solo administrador: costos de transporte, grúa y logístico por unidad. */
+  mostrarCostos?: boolean;
 }) {
   const router = useRouter();
   const [form, setForm] = useState({
@@ -179,8 +182,9 @@ export default function UnidadDetailForm({
           provinciaDestino: form.provinciaDestino || null,
           localidadDestino: form.localidadDestino || null,
           direccionEntrega: form.direccionEntrega || null,
-          costoTransporteNacional: toNumberOrNull(form.costoTransporteNacional),
-          costoGrua: toNumberOrNull(form.costoGrua),
+          ...(mostrarCostos
+            ? { costoTransporteNacional: toNumberOrNull(form.costoTransporteNacional), costoGrua: toNumberOrNull(form.costoGrua) }
+            : {}),
           fechaEntregaEstimada: form.fechaEntregaEstimada || null,
           fechaEntrega: form.fechaEntrega || null,
           garantiaActivada: form.garantiaActivada,
@@ -270,14 +274,16 @@ export default function UnidadDetailForm({
                   : "—"}
               </p>
             </div>
-            <div>
-              <p className="text-xs text-stone-500">Costo logístico por unidad</p>
-              <p className="font-medium text-[#2F2F2F]">
-                {typeof envioSeleccionado.costoLogisticoPorUnidad === "number"
-                  ? formatearUsd(envioSeleccionado.costoLogisticoPorUnidad)
-                  : "—"}
-              </p>
-            </div>
+            {mostrarCostos && (
+              <div>
+                <p className="text-xs text-stone-500">Costo logístico por unidad</p>
+                <p className="font-medium text-[#2F2F2F]">
+                  {typeof envioSeleccionado.costoLogisticoPorUnidad === "number"
+                    ? formatearUsd(envioSeleccionado.costoLogisticoPorUnidad)
+                    : "—"}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -366,6 +372,8 @@ export default function UnidadDetailForm({
               onChange={(e) => set("direccionEntrega", e.target.value)}
             />
           </label>
+          {mostrarCostos && (
+          <>
           <label className="block space-y-1.5">
             <span className={labelClass}>Costo transporte nacional (USD)</span>
             <input
@@ -386,6 +394,8 @@ export default function UnidadDetailForm({
               onChange={(e) => set("costoGrua", e.target.value)}
             />
           </label>
+          </>
+          )}
           <label className="block space-y-1.5">
             <span className={labelClass}>Fecha entrega estimada</span>
             <input

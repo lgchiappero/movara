@@ -21,6 +21,14 @@ export type CostoLogisticaRow = {
   prorrateado: boolean;
   prorrateos: ProrrateoRow[];
   createdAt: string;
+  // Línea de costo (etapa 2). Opcionales: los costos viejos no los tienen.
+  tipo?: string | null;
+  recuperable?: boolean;
+  certeza?: string;
+  tipoCambio?: number | null;
+  importeUSD?: number | null;
+  documentoId?: string | null;
+  documentoNombre?: string | null;
 };
 
 type CostoConIncludes = {
@@ -38,11 +46,19 @@ type CostoConIncludes = {
   prorrateado: boolean;
   createdAt: Date;
   prorrateos: { unidadId: string; importe: number; unidad: { numeroUnidad: string | null } }[];
+  tipo?: string | null;
+  recuperable?: boolean;
+  certeza?: string;
+  tipoCambio?: number | null;
+  importeUSD?: number | null;
+  documentoId?: string | null;
+  documento?: { nombre: string } | null;
 };
 
 /** Include de Prisma que espera serializeCosto. */
 export const COSTO_INCLUDE = {
   envio: { select: { numeroPI: true, numeroContenedor: true } },
+  documento: { select: { nombre: true } },
   prorrateos: { select: { unidadId: true, importe: true, unidad: { select: { numeroUnidad: true } } } },
 } as const;
 
@@ -64,6 +80,13 @@ export function serializeCosto(c: CostoConIncludes): CostoLogisticaRow {
     prorrateado: c.prorrateado,
     prorrateos: c.prorrateos.map((p) => ({ unidadId: p.unidadId, unidadNumero: p.unidad.numeroUnidad, importe: p.importe })),
     createdAt: c.createdAt.toISOString(),
+    tipo: c.tipo ?? null,
+    recuperable: c.recuperable ?? false,
+    certeza: c.certeza ?? "real",
+    tipoCambio: c.tipoCambio ?? null,
+    importeUSD: c.importeUSD ?? null,
+    documentoId: c.documentoId ?? null,
+    documentoNombre: c.documento?.nombre ?? null,
   };
 }
 
@@ -89,7 +112,7 @@ export function totalesLogistica(costos: CostoLogisticaRow[]): { pagado: Totales
   for (const c of costos) {
     if (c.moneda !== "USD" && c.moneda !== "ARS") continue;
     if (c.estado === "pagado") pagado[c.moneda] += c.importe;
-    else pendiente[c.moneda] += c.importe;
+    else if (c.estado === "pendiente") pendiente[c.moneda] += c.importe; // "no_aplica": sin pago propio
   }
   return { pagado, pendiente };
 }

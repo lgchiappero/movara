@@ -170,6 +170,14 @@ describe("PATCH /api/admin/cobranza/acuerdos/[id]/movimientos/[movimientoId]", (
     });
   });
 
+  it("fecha a confirmar: sigue marcada solo si el formulario la vuelve a marcar; al guardar sin marca queda confirmada", async () => {
+    const ctx = { params: Promise.resolve({ id: "a1", movimientoId: "m1" }) };
+    await PATCH(makeFormRequest({ fecha: "2026-11-25", importe: "4560", modalidad: "otro", fechaAConfirmar: "true" }), ctx);
+    expect(mockUpdateMovimiento.mock.calls[0][0].data.fechaAConfirmar).toBe(true);
+    await PATCH(makeFormRequest({ fecha: "2026-11-28", importe: "4560", modalidad: "otro" }), { params: Promise.resolve({ id: "a1", movimientoId: "m1" }) });
+    expect(mockUpdateMovimiento.mock.calls.at(-1)![0].data).toMatchObject({ fechaAConfirmar: false, fecha: new Date("2026-11-28") });
+  });
+
   it("conserva el comprobante existente si no se sube uno nuevo", async () => {
     mockFindUniqueMovimiento.mockResolvedValueOnce({ ...MOVIMIENTO, comprobanteUrl: "cobranza/a1/viejo.pdf" });
     await PATCH(makeFormRequest({ fecha: "2026-06-11", importe: "100", modalidad: "efectivo" }), {

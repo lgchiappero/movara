@@ -36,4 +36,26 @@ describe("isAllowedForRole", () => {
     expect(isAllowedForRole("vendedor", "/admin/configuraciones")).toBe(true);
     expect(isAllowedForRole("vendedor", "/admin/configuraciones/xyz")).toBe(true);
   });
+
+  it("vendedor no accede a costos, pagos, cobranza ni parámetros (páginas y API); admin sí", () => {
+    for (const ruta of [
+      "/admin/pagos",
+      "/admin/cobranza",
+      "/admin/costos",
+      "/api/admin/logistica",
+      "/api/admin/logistica/c1",
+      "/api/admin/cobranza/acuerdos",
+      "/api/admin/cobranza/acuerdos/a1/movimientos",
+      "/api/admin/costos/parametros",
+    ]) {
+      expect(isAllowedForRole("vendedor", ruta)).toBe(false);
+      expect(isAllowedForRole("admin", ruta)).toBe(true);
+    }
+    // Lo demás sigue abierto (las páginas mixtas filtran adentro).
+    for (const ruta of ["/admin/envios/e1", "/admin/unidades/u1", "/api/admin/unidades/u1/ficha", "/api/admin/envios/e1"]) {
+      expect(isAllowedForRole("vendedor", ruta)).toBe(true);
+    }
+    // "costos" no bloquea otra ruta que empiece igual.
+    expect(isAllowedForRole("vendedor", "/admin/costosx")).toBe(true);
+  });
 });

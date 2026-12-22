@@ -7,6 +7,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { href: "/admin/pipeline", label: "Pipeline", icon: "💼" },
   { href: "/admin/cobranza", label: "Cobranza", icon: "💰" },
   { href: "/admin/pagos", label: "Pagos", icon: "🏦" },
+  { href: "/admin/costos", label: "Costos", icon: "🧮" },
   { href: "/admin/configuraciones", label: "Pedidos", icon: "📦" },
   { href: "/admin/agenda", label: "Agenda", icon: "📅" },
   { href: "/admin/bot-whatsapp", label: "Bot WhatsApp", icon: "💬" },

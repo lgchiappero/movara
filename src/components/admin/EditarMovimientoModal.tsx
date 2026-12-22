@@ -34,6 +34,7 @@ export default function EditarMovimientoModal({
   );
   const comprobante = useSubidaArchivos();
   const [notas, setNotas] = useState(movimiento.notas ?? "");
+  const [fechaAConfirmar, setFechaAConfirmar] = useState(movimiento.fechaAConfirmar ?? false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -58,6 +59,7 @@ export default function EditarMovimientoModal({
     try {
       const form = new FormData();
       form.set("fecha", fecha);
+      if (fechaAConfirmar) form.set("fechaAConfirmar", "true");
       form.set("importe", String(total));
       if (cuotaId) form.set("cuotaId", cuotaId);
       form.set("modalidad", modalidad);
@@ -118,6 +120,10 @@ export default function EditarMovimientoModal({
           <label className="block space-y-1">
             <span className="text-xs font-medium text-stone-500">Fecha</span>
             <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={inputClass} />
+          </label>
+          <label className="flex items-center gap-1.5 text-xs text-stone-500 -mt-1">
+            <input type="checkbox" checked={fechaAConfirmar} onChange={(e) => setFechaAConfirmar(e.target.checked)} />
+            Fecha a confirmar (desmarcalo al cargar la fecha real)
           </label>
 
           <label className="block space-y-1">

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { nuevaUnidadSchema } from "@/lib/validators/unidad";
 import { generateNumeroUnidad } from "@/lib/envios/numero-unidad";
 import { recalcularEstadoCliente } from "@/lib/clientes/servicio";
+import { guardarDerivadosUnidad } from "@/lib/casa/derivados-db";
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
@@ -30,6 +31,7 @@ export async function POST(req: NextRequest) {
       });
       // Con una unidad, el cliente es "comprador".
       await recalcularEstadoCliente(tx, data.clienteId);
+      await guardarDerivadosUnidad(tx, creada.id);
       return creada;
     });
 

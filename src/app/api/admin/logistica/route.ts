@@ -4,7 +4,8 @@ import { getAdminUser } from "@/lib/admin/current-user";
 import { periodoEstaCerrado } from "@/lib/cobranza/periodo-cerrado";
 import { leerCostoLogistica } from "@/lib/cobranza/costo-logistica-form";
 import { archivoDelFormulario } from "@/lib/admin/subidas";
-import { prorratear } from "@/lib/cobranza/logistica";
+import { datosLineaCosto } from "@/lib/costos/linea-form";
+import { obtenerParametros } from "@/lib/costos/envio-db";
 
 /** Alta de un costo de logística internacional (por envío). Con
  * prorratear=true divide el importe entre las unidades del envío y guarda
@@ -31,14 +32,14 @@ export async function POST(req: NextRequest) {
 
   const envio = await db.envio.findUnique({
     where: { id: envioId },
-    select: { id: true, unidades: { select: { id: true }, orderBy: { createdAt: "asc" } } },
+    select: { id: true, unidades: { select: { id: true }, orderBy: { createdAt: "asc" } }, documentos: { select: { id: true } } },
   });
   if (!envio) {
     return NextResponse.json({ error: "Envío no encontrado" }, { status: 404 });
   }
-  if (data.prorratear && envio.unidades.length === 0) {
-    return NextResponse.json({ error: "El envío no tiene unidades para prorratear el costo" }, { status: 400 });
-  }
+  const linea = datosLineaCosto(data, envio, (await obtenerParametros(db)).tipoCambioReferencia);
+  if (!linea.ok) return NextResponse.json({ error: linea.error }, { status: linea.status });
+  const { prorrateos, ...campos } = linea.value;
 
   const fecha = new Date(data.fecha);
   if (data.estado === "pagado" && (await periodoEstaCerrado(fecha))) {
@@ -55,7 +56,7 @@ export async function POST(req: NextRequest) {
   const costo = await db.costoLogistica.create({
     data: {
       envioId,
-      concepto: data.concepto,
+      ...campos,
       descripcion: data.descripcion ?? null,
       moneda: data.moneda,
       importe: data.importe,
@@ -63,11 +64,8 @@ export async function POST(req: NextRequest) {
       estado: data.estado,
       comprobanteUrl,
       notas: data.notas ?? null,
-      prorrateado: data.prorratear,
       registradoPor: session.email,
-      ...(data.prorratear
-        ? { prorrateos: { create: prorratear(data.importe, envio.unidades.map((u) => u.id)) } }
-        : {}),
+      ...(prorrateos.length ? { prorrateos: { create: prorrateos } } : {}),
     },
     select: { id: true },
   });
